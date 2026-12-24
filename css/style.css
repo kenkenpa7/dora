@@ -49,26 +49,30 @@ body {
 }
 
 .title-tag {
-    font-size: 13px;
+    font-size: 12px;
     font-weight: bold;
     color: #ffcc00;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
 }
 
 .header-actions {
     display: flex;
-    gap: 6px;
+    gap: 5px;
+    flex-shrink: 0;
 }
 
 .header-btn {
     background: #2a2a36;
     color: #ffffff;
     border: 1px solid #555;
-    padding: 3px 7px;
+    padding: 4px 7px;
     font-size: 11px;
     border-radius: 4px;
     cursor: pointer;
     transition: background 0.2s;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .header-btn:hover {

@@ -348,6 +348,52 @@ class GraphicsEngine {
                     ]
                 };
 
+            case TILE.SIGN_WEAPON: // 武器屋の「剣」看板アイコン
+                return {
+                    pal: ['#3b2414', '#6b4226', '#1e3a7a', '#2e5cb8', '#d8e2f0', '#ffd166'],
+                    data: [
+                        "..000000000000..",
+                        ".03333333333330.",
+                        "0333333333344330",
+                        "0333333333444330",
+                        "0333333334443330",
+                        "0333333344433330",
+                        "0333333444333330",
+                        "0333354443333330",
+                        "0333355433333330",
+                        "0333555533333330",
+                        "0335533553333330",
+                        "0355333333333330",
+                        "0333333333333330",
+                        ".02222222222220.",
+                        "....01100110....",
+                        "....01100110...."
+                    ]
+                };
+
+            case TILE.SIGN_TOOL: // 道具屋の「壺」看板アイコン
+                return {
+                    pal: ['#3b2414', '#6b4226', '#1b5e35', '#2a8c50', '#e8c47a', '#fff0c2'],
+                    data: [
+                        "..000000000000..",
+                        ".03333333333330.",
+                        "0333333333333330",
+                        "0333334444333330",
+                        "0333333443333330",
+                        "0333334554333330",
+                        "0333345555433330",
+                        "0333455445543330",
+                        "0333454444543330",
+                        "0333444444443330",
+                        "0333344444433330",
+                        "0333334444333330",
+                        "0333333333333330",
+                        ".02222222222220.",
+                        "....01100110....",
+                        "....01100110...."
+                    ]
+                };
+
             case TILE.BRICK:
                 return {
                     pal: (mapId === 'town2') ? this.PAL.melkidWall : this.PAL.tWall,
@@ -2320,14 +2366,25 @@ class GraphicsEngine {
     }
 
     drawWindow(ctx, x, y, width, height) {
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(x, y, width, height);
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 3;
-        ctx.strokeRect(x + 2, y + 2, width - 4, height - 4);
-        ctx.strokeStyle = '#ffffff';
+        ctx.save();
+        const grad = ctx.createLinearGradient(x, y, x, y + height);
+        grad.addColorStop(0, 'rgba(12, 16, 28, 0.86)');
+        grad.addColorStop(1, 'rgba(6, 8, 16, 0.90)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.roundRect(x, y, width, height, 6);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
         ctx.lineWidth = 1;
-        ctx.strokeRect(x + 5, y + 5, width - 10, height - 10);
+        ctx.beginPath();
+        ctx.roundRect(x + 3.5, y + 3.5, width - 7, height - 7, 3.5);
+        ctx.stroke();
+        ctx.restore();
     }
 }
 

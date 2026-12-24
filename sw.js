@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dora-pwa-v2.2.0';
+const CACHE_NAME = 'dora-pwa-v3.0.0';
 
 // 初回インストール時に優先キャッシュする軽量コア資産
 const CORE_ASSETS = [
@@ -9,6 +9,7 @@ const CORE_ASSETS = [
   './js/audio.js',
   './js/data.js',
   './js/graphics.js',
+  './js/hd16.js',
   './js/battle.js',
   './js/main.js',
   './icons/icon-192.png',
@@ -25,6 +26,18 @@ const DEFERRED_ASSETS = [
   './assets/monsters/wizard.png',
   './assets/monsters/golem.png',
   './assets/monsters/dragon.png',
+  './assets/hd16/grass.png',
+  './assets/hd16/cobble.png',
+  './assets/hd16/inn.png',
+  './assets/hd16/weapon.png',
+  './assets/hd16/tool_shop.png',
+  './assets/hd16/fountain.png',
+  './assets/hd16/tree.png',
+  './assets/hd16/lamp.png',
+  './assets/hd16/hero.png',
+  './assets/hd16/villager.png',
+  './assets/hd16/innkeeper.png',
+  './assets/hd16/merchant.png',
   './bgm/opening.mp3',
   './bgm/field.mp3',
   './bgm/town.mp3',

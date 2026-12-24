@@ -1,4 +1,4 @@
-// メインゲームコントローラー & ループ (v2.2.0)
+// メインゲームコントローラー & ループ (v3.0.0)
 
 class Game {
     constructor() {
@@ -6,7 +6,7 @@ class Game {
         this.ctx = this.canvas.getContext('2d');
         this.ctx.imageSmoothingEnabled = false;
 
-        this.version = 'Ver 2.2.0';
+        this.version = 'Ver 3.0.0';
         this.SAVE_SCHEMA_VERSION = 1; // 破壊的アップデート時の安全リセット用スキーマバージョン
         this.titleMenuIndex = 0;      // タイトルメニュー (0: ぼうけんをつづける, 1: さいしょからはじめる)
         this.openedChests = [];       // 開封済み宝箱 [{ mapId, x, y }]
@@ -173,6 +173,20 @@ class Game {
         // マップ復元
         const mapId = data.currentMapId || 'castle';
         this.currentMap = MAPS[mapId] || MAPS.castle;
+
+        // マップ改装後の旧セーブ座標が通行不可マスに埋まらないよう安全補正
+        if (!this.isWalkable(this.player.x, this.player.y)) {
+            if (mapId === 'town') {
+                this.player.x = 9;
+                this.player.y = 19;
+            } else {
+                const fallback = this.currentMap.portals && this.currentMap.portals[0];
+                if (fallback) {
+                    this.player.x = fallback.x;
+                    this.player.y = Math.max(1, fallback.y - 1);
+                }
+            }
+        }
 
         this.state = 'EXPLORE';
         audio.playBGM(this.currentMap.bgm);
@@ -870,8 +884,8 @@ class Game {
             this.ctx.fillText(this.saveNotification.text, this.canvas.width / 2, 46);
         }
 
-        // エリア名バナー表示（ステータスウィンドウと重ならない画面右上）
-        if (!hasSaveNotif && this.areaBanner) {
+        // エリア名リボンバナー表示（探索中のみ画面下部中央にDQ11S風表示）
+        if (!hasSaveNotif && this.areaBanner && this.state === 'EXPLORE') {
             this.renderAreaBanner();
         }
     }
@@ -885,36 +899,46 @@ class Game {
         }
 
         let alpha = 1;
-        if (elapsed < 350) {
-            alpha = elapsed / 350;
-        } else if (elapsed > duration - 600) {
-            alpha = (duration - elapsed) / 600;
+        if (elapsed < 380) {
+            alpha = elapsed / 380;
+        } else if (elapsed > duration - 650) {
+            alpha = (duration - elapsed) / 650;
         }
 
-        const bx = 176;
-        const by = 12;
-        const bw = this.canvas.width - bx - 10;
-        const bh = 40;
-        const slideOffset = elapsed < 350 ? Math.round((1 - alpha) * -10) : 0;
+        const bw = 290;
+        const bh = 36;
+        const bx = (this.canvas.width - bw) / 2;
+        const by = this.canvas.height - 62;
 
         this.ctx.save();
         this.ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-        const bgGrad = this.ctx.createLinearGradient(bx, by + slideOffset, bx + bw, by + slideOffset);
-        bgGrad.addColorStop(0, 'rgba(10, 12, 24, 0.88)');
-        bgGrad.addColorStop(1, 'rgba(20, 24, 42, 0.72)');
+
+        const bgGrad = this.ctx.createLinearGradient(bx, by, bx + bw, by);
+        bgGrad.addColorStop(0, 'rgba(18, 12, 8, 0)');
+        bgGrad.addColorStop(0.14, 'rgba(22, 14, 10, 0.90)');
+        bgGrad.addColorStop(0.86, 'rgba(22, 14, 10, 0.90)');
+        bgGrad.addColorStop(1, 'rgba(18, 12, 8, 0)');
         this.ctx.fillStyle = bgGrad;
-        this.ctx.fillRect(bx, by + slideOffset, bw, bh);
+        this.ctx.fillRect(bx, by, bw, bh);
 
-        // 金色の装飾ライン
-        this.ctx.fillStyle = '#ffd166';
-        this.ctx.fillRect(bx, by + slideOffset, bw, 2);
-        this.ctx.fillRect(bx, by + slideOffset + bh - 2, bw, 2);
-        this.ctx.fillRect(bx, by + slideOffset, 3, bh);
+        const goldGrad = this.ctx.createLinearGradient(bx, by, bx + bw, by);
+        goldGrad.addColorStop(0, 'rgba(218, 178, 92, 0)');
+        goldGrad.addColorStop(0.14, 'rgba(235, 198, 112, 0.95)');
+        goldGrad.addColorStop(0.86, 'rgba(235, 198, 112, 0.95)');
+        goldGrad.addColorStop(1, 'rgba(218, 178, 92, 0)');
+        this.ctx.fillStyle = goldGrad;
+        this.ctx.fillRect(bx, by, bw, 2);
+        this.ctx.fillRect(bx, by + bh - 2, bw, 2);
 
-        this.ctx.fillStyle = '#fff5d6';
-        this.ctx.font = 'bold 14px monospace';
+        this.ctx.fillStyle = '#f0cc75';
+        this.ctx.font = 'bold 13px serif';
         this.ctx.textAlign = 'center';
-        this.ctx.fillText(`✦ ${this.areaBanner.name} ✦`, bx + bw / 2, by + slideOffset + 25);
+        this.ctx.fillText('◆', bx + 44, by + 23);
+        this.ctx.fillText('◆', bx + bw - 44, by + 23);
+
+        this.ctx.fillStyle = '#fff6df';
+        this.ctx.font = 'bold 15px monospace';
+        this.ctx.fillText(this.areaBanner.name, this.canvas.width / 2, by + 23);
         this.ctx.restore();
     }
 
@@ -1005,6 +1029,14 @@ class Game {
     renderMap() {
         const tw = gfx.tileSize;
         const now = Date.now();
+
+        // HD16対象エリア（マイラの町など）は多層レイヤー本格ドット絵エンジンで描画
+        if (typeof hd16 !== 'undefined' && hd16.hasScene(this.currentMap.id)) {
+            if (hd16.renderScene(this, this.ctx, now)) {
+                return;
+            }
+        }
+
         const centerX = Math.floor(this.canvas.width / 2 - tw / 2);
         const centerY = Math.floor(this.canvas.height / 2 - tw / 2);
 
@@ -1100,10 +1132,10 @@ class Game {
         }
     }
 
-    // ステータス画面 (攻撃力・防御力の合計値と補正値を明示)
+    // ステータス画面 (攻撃力・防御力の合計値と補正値＋HP/MPゲージを明示)
     renderStatusWindow() {
-        const w = 155;
-        const h = 145;
+        const w = 162;
+        const h = 156;
         gfx.drawWindow(this.ctx, 10, 10, w, h);
 
         const wAtk = (typeof WEAPONS !== 'undefined' && WEAPONS[this.player.equipment?.weapon]) ? WEAPONS[this.player.equipment.weapon].attack : 0;
@@ -1111,15 +1143,34 @@ class Game {
         const sDef = (typeof SHIELDS !== 'undefined' && SHIELDS[this.player.equipment?.shield]) ? SHIELDS[this.player.equipment.shield].defense : 0;
         const totalDef = this.player.defense + sDef;
 
-        this.ctx.fillStyle = '#ffffff';
+        const hpRatio = this.player.maxHp > 0 ? Math.max(0, Math.min(1, this.player.hp / this.player.maxHp)) : 0;
+        const mpRatio = this.player.maxMp > 0 ? Math.max(0, Math.min(1, this.player.mp / this.player.maxMp)) : 0;
+        const hpColor = hpRatio <= 0.25 ? '#ef4444' : (hpRatio <= 0.5 ? '#f59e0b' : '#22c55e');
+
+        this.ctx.fillStyle = '#fff6df';
         this.ctx.font = 'bold 13px monospace';
         this.ctx.textAlign = 'left';
         this.ctx.fillText(`LV : ${this.player.level}`, 20, 30);
-        this.ctx.fillText(`HP : ${this.player.hp}/${this.player.maxHp}`, 20, 50);
-        this.ctx.fillText(`MP : ${this.player.mp}/${this.player.maxMp}`, 20, 70);
-        this.ctx.fillText(`攻 : ${totalAtk} (${this.player.attack}+${wAtk})`, 20, 90);
-        this.ctx.fillText(`守 : ${totalDef} (${this.player.defense}+${sDef})`, 20, 110);
-        this.ctx.fillText(`G  : ${this.player.gold} G`, 20, 130);
+
+        this.ctx.fillStyle = '#ffffff';
+        this.ctx.fillText(`HP : ${this.player.hp}/${this.player.maxHp}`, 20, 49);
+        this.ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+        this.ctx.fillRect(20, 54, 138, 5);
+        this.ctx.fillStyle = hpColor;
+        this.ctx.fillRect(20, 54, Math.round(138 * hpRatio), 5);
+
+        this.ctx.fillStyle = '#ffffff';
+        this.ctx.fillText(`MP : ${this.player.mp}/${this.player.maxMp}`, 20, 75);
+        this.ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+        this.ctx.fillRect(20, 80, 138, 5);
+        this.ctx.fillStyle = '#38bdf8';
+        this.ctx.fillRect(20, 80, Math.round(138 * mpRatio), 5);
+
+        this.ctx.fillStyle = '#e2e8f0';
+        this.ctx.fillText(`攻 : ${totalAtk} (${this.player.attack}+${wAtk})`, 20, 104);
+        this.ctx.fillText(`守 : ${totalDef} (${this.player.defense}+${sDef})`, 20, 123);
+        this.ctx.fillStyle = '#ffd166';
+        this.ctx.fillText(`G  : ${this.player.gold} G`, 20, 144);
     }
 
     // ショップ購入ウィンドウ
