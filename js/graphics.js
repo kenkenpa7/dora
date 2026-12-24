@@ -630,7 +630,11 @@ class GraphicsEngine {
         }
     }
 
-    drawTile(ctx, tileType, x, y, mapId = 'default') {
+    isWallTile(tileType) {
+        return tileType === TILE.CASTLE_WALL || tileType === TILE.TOWN_WALL || tileType === TILE.CAVE_WALL;
+    }
+
+    drawTile(ctx, tileType, x, y, mapId = 'default', neighbors = null, now = 0) {
         const key = `tile_${tileType}_${mapId}`;
         if (!this.cache[key]) {
             const pat = this.getTilePattern(tileType, mapId);
@@ -644,6 +648,248 @@ class GraphicsEngine {
             ctx.fillStyle = '#000000';
             ctx.fillRect(x, y, this.tileSize, this.tileSize);
         }
+
+        const ts = this.tileSize;
+        const t = now * 0.001;
+
+        // --- 1. タイル別アニメーション＆質感オーバーレイ ---
+        if (tileType === TILE.WATER) {
+            // 波のゆらめき＆きらめき
+            const wavePhase = Math.sin(t * 2.4 + (x + y) * 0.05);
+            const waveOffset = Math.round(wavePhase * 2);
+            ctx.fillStyle = 'rgba(180, 235, 255, 0.22)';
+            ctx.fillRect(x + 4 + waveOffset, y + 7, 10, 2);
+            ctx.fillRect(x + 16 - waveOffset, y + 21, 10, 2);
+            if (Math.sin(t * 3.1 + x * 0.13 + y * 0.09) > 0.72) {
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+                ctx.fillRect(x + 12 + waveOffset, y + 13, 3, 2);
+            }
+
+            // オートタイル海岸線（隣接が海・橋でない辺に砂浜＆白波を描画）
+            if (neighbors) {
+                const isLand = (nb) => nb !== undefined && nb !== null && nb !== TILE.WATER && nb !== TILE.BRIDGE;
+                const foamAlpha = 0.35 + 0.2 * Math.sin(t * 3.2 + (x + y) * 0.04);
+                const shoreColor = mapId === 'field2' || mapId === 'town2' ? 'rgba(222, 184, 118, 0.72)' : 'rgba(196, 178, 128, 0.65)';
+                const foamColor = `rgba(235, 250, 255, ${foamAlpha.toFixed(2)})`;
+                if (isLand(neighbors.up)) {
+                    ctx.fillStyle = shoreColor;
+                    ctx.fillRect(x, y, ts, 3);
+                    ctx.fillStyle = foamColor;
+                    ctx.fillRect(x, y + 3, ts, 2);
+                }
+                if (isLand(neighbors.down)) {
+                    ctx.fillStyle = shoreColor;
+                    ctx.fillRect(x, y + ts - 3, ts, 3);
+                    ctx.fillStyle = foamColor;
+                    ctx.fillRect(x, y + ts - 5, ts, 2);
+                }
+                if (isLand(neighbors.left)) {
+                    ctx.fillStyle = shoreColor;
+                    ctx.fillRect(x, y, 3, ts);
+                    ctx.fillStyle = foamColor;
+                    ctx.fillRect(x + 3, y, 2, ts);
+                }
+                if (isLand(neighbors.right)) {
+                    ctx.fillStyle = shoreColor;
+                    ctx.fillRect(x + ts - 3, y, 3, ts);
+                    ctx.fillStyle = foamColor;
+                    ctx.fillRect(x + ts - 5, y, 2, ts);
+                }
+            }
+        } else if (tileType === TILE.LAVA) {
+            // 脈打つ溶岩グロー＆泡
+            const pulse = 0.16 + 0.14 * Math.sin(t * 3.5 + x * 0.08 + y * 0.06);
+            ctx.fillStyle = `rgba(255, 190, 60, ${pulse.toFixed(2)})`;
+            ctx.fillRect(x, y, ts, ts);
+            const bx = x + 6 + Math.floor(((Math.sin(t * 1.8 + y) + 1) * 0.5) * 16);
+            const by = y + 6 + Math.floor(((Math.cos(t * 2.1 + x) + 1) * 0.5) * 16);
+            ctx.fillStyle = 'rgba(255, 245, 170, 0.65)';
+            ctx.fillRect(bx, by, 4, 3);
+        } else if (tileType === TILE.CHEST) {
+            // 宝箱の定期的な金色きらめき
+            const sparkle = Math.sin(t * 4.2 + x * 0.1 + y * 0.1);
+            if (sparkle > 0.78) {
+                ctx.fillStyle = 'rgba(255, 250, 190, 0.85)';
+                ctx.fillRect(x + 15, y + 9, 2, 6);
+                ctx.fillRect(x + 13, y + 11, 6, 2);
+            }
+        } else if (tileType === TILE.THRONE) {
+            // 玉座の荘厳な微光
+            const glow = 0.10 + 0.06 * Math.sin(t * 2.0);
+            ctx.fillStyle = `rgba(255, 225, 120, ${glow.toFixed(2)})`;
+            ctx.fillRect(x + 2, y + 2, ts - 4, ts - 4);
+        } else if (tileType === TILE.CARPET && neighbors) {
+            // カーペット両端の自動金縁装飾
+            const gold = mapId === 'dungeon3' ? 'rgba(220, 120, 255, 0.65)' : 'rgba(255, 212, 85, 0.75)';
+            ctx.fillStyle = gold;
+            if (neighbors.left !== TILE.CARPET) ctx.fillRect(x + 1, y, 2, ts);
+            if (neighbors.right !== TILE.CARPET) ctx.fillRect(x + ts - 3, y, 2, ts);
+            if (neighbors.up !== TILE.CARPET) ctx.fillRect(x, y + 1, ts, 2);
+            if (neighbors.down !== TILE.CARPET) ctx.fillRect(x, y + ts - 3, ts, 2);
+        } else if (tileType === TILE.TREES) {
+            // 森の木漏れ日ハイライト
+            const sway = Math.sin(t * 1.9 + x * 0.07 + y * 0.05) > 0.65 ? 0.14 : 0.06;
+            ctx.fillStyle = `rgba(180, 255, 160, ${sway})`;
+            ctx.fillRect(x + 8, y + 6, 6, 4);
+        }
+
+        // --- 2. HD-2D風 2.5D立体エッジ＆落ち影 ---
+        if (neighbors) {
+            if (this.isWallTile(tileType)) {
+                // 壁の上端・下端にハイライトと厚みラインを追加
+                if (!this.isWallTile(neighbors.up)) {
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+                    ctx.fillRect(x, y, ts, 2);
+                }
+                if (!this.isWallTile(neighbors.down)) {
+                    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+                    ctx.fillRect(x, y + ts - 3, ts, 3);
+                }
+            } else {
+                // 床タイル側：上または左に壁がある場合に柔らかい落ち影を投影
+                if (this.isWallTile(neighbors.up)) {
+                    const grad = ctx.createLinearGradient(x, y, x, y + 11);
+                    grad.addColorStop(0, 'rgba(0, 0, 0, 0.44)');
+                    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                    ctx.fillStyle = grad;
+                    ctx.fillRect(x, y, ts, 11);
+                }
+                if (this.isWallTile(neighbors.left)) {
+                    const grad = ctx.createLinearGradient(x, y, x + 7, y);
+                    grad.addColorStop(0, 'rgba(0, 0, 0, 0.24)');
+                    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                    ctx.fillStyle = grad;
+                    ctx.fillRect(x, y, 7, ts);
+                }
+            }
+        }
+    }
+
+    // キャラクター足元の接地シャドウ（HD-2D立体感）
+    drawCharacterShadow(ctx, x, y) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+        ctx.beginPath();
+        ctx.ellipse(x + this.tileSize / 2, y + this.tileSize - 3, 10, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    // エリア別・環境ライティング＆パーティクル演出（HD-2D風）
+    drawMapAtmosphere(ctx, mapId, width, height, playerCenterX, playerCenterY, now) {
+        const t = now * 0.001;
+        ctx.save();
+
+        if (mapId === 'dungeon' || mapId === 'dungeon2' || mapId === 'dungeon3') {
+            // 洞窟・火山・竜王の城：たいまつ/聖光の揺らぐ光源＋ビネット
+            const flicker = Math.sin(t * 7.3) * 5 + Math.cos(t * 11.1) * 3;
+            const innerR = 46 + flicker * 0.5;
+            const outerR = (mapId === 'dungeon' ? 235 : 265) + flicker;
+            const lightGrad = ctx.createRadialGradient(
+                playerCenterX, playerCenterY, innerR,
+                playerCenterX, playerCenterY, outerR
+            );
+
+            if (mapId === 'dungeon') {
+                lightGrad.addColorStop(0, 'rgba(255, 200, 120, 0.08)');
+                lightGrad.addColorStop(0.48, 'rgba(15, 10, 20, 0.14)');
+                lightGrad.addColorStop(1, 'rgba(0, 0, 10, 0.68)');
+            } else if (mapId === 'dungeon2') {
+                lightGrad.addColorStop(0, 'rgba(255, 160, 75, 0.10)');
+                lightGrad.addColorStop(0.55, 'rgba(40, 8, 5, 0.15)');
+                lightGrad.addColorStop(1, 'rgba(18, 2, 2, 0.58)');
+            } else {
+                // dungeon3: 竜王の城（暗紫の瘴気＋勇者周囲の淡い聖光）
+                lightGrad.addColorStop(0, 'rgba(180, 220, 255, 0.09)');
+                lightGrad.addColorStop(0.52, 'rgba(25, 5, 40, 0.18)');
+                lightGrad.addColorStop(1, 'rgba(10, 0, 20, 0.66)');
+            }
+            ctx.fillStyle = lightGrad;
+            ctx.fillRect(0, 0, width, height);
+
+            // 火の粉 / 魔力塵パーティクル
+            const count = mapId === 'dungeon' ? 14 : 22;
+            for (let i = 0; i < count; i++) {
+                const seed = i * 97.3;
+                const px = ((seed * 31.7 + Math.sin(t * 0.9 + seed) * 28) % width + width) % width;
+                const speed = mapId === 'dungeon' ? 10 : 28;
+                const py = ((height - ((t * speed + seed * 19) % height)) + height) % height;
+                const alpha = 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(t * 4.5 + seed));
+                if (mapId === 'dungeon2') {
+                    ctx.fillStyle = `rgba(255, ${140 + (i % 3) * 40}, 50, ${alpha.toFixed(2)})`;
+                } else if (mapId === 'dungeon3') {
+                    ctx.fillStyle = i % 2 === 0
+                        ? `rgba(235, 90, 255, ${alpha.toFixed(2)})`
+                        : `rgba(255, 70, 110, ${alpha.toFixed(2)})`;
+                } else {
+                    ctx.fillStyle = `rgba(210, 225, 255, ${(alpha * 0.55).toFixed(2)})`;
+                }
+                ctx.fillRect(Math.floor(px), Math.floor(py), 2, 2);
+            }
+        } else if (mapId === 'castle') {
+            // ラダトーム城：ステンドグラスから差し込む光の帯（ゴッドレイ）＋舞う光の塵
+            for (let i = 0; i < 3; i++) {
+                const bx = 70 + i * 155 + Math.sin(t * 0.5 + i) * 6;
+                const rayGrad = ctx.createLinearGradient(bx, 0, bx + 65, height * 0.72);
+                rayGrad.addColorStop(0, 'rgba(255, 244, 200, 0.13)');
+                rayGrad.addColorStop(0.65, 'rgba(255, 235, 170, 0.05)');
+                rayGrad.addColorStop(1, 'rgba(255, 235, 170, 0)');
+                ctx.fillStyle = rayGrad;
+                ctx.beginPath();
+                ctx.moveTo(bx, 0);
+                ctx.lineTo(bx + 54, 0);
+                ctx.lineTo(bx + 120, height * 0.72);
+                ctx.lineTo(bx + 42, height * 0.72);
+                ctx.closePath();
+                ctx.fill();
+            }
+            for (let i = 0; i < 16; i++) {
+                const seed = i * 53.1;
+                const px = ((seed * 41 + Math.sin(t * 0.6 + seed) * 24) % width + width) % width;
+                const py = ((t * 8 + seed * 29) % height + height) % height;
+                const alpha = 0.2 + 0.35 * (0.5 + 0.5 * Math.sin(t * 2.5 + seed));
+                ctx.fillStyle = `rgba(255, 245, 195, ${alpha.toFixed(2)})`;
+                ctx.fillRect(Math.floor(px), Math.floor(py), 2, 2);
+            }
+        } else if (mapId === 'field2' || mapId === 'town2') {
+            // 砂漠・メルキド：暖色の陽射しティント＋斜めに流れる砂塵
+            const sunGrad = ctx.createLinearGradient(0, 0, 0, height);
+            sunGrad.addColorStop(0, 'rgba(255, 190, 100, 0.12)');
+            sunGrad.addColorStop(1, 'rgba(255, 140, 50, 0.04)');
+            ctx.fillStyle = sunGrad;
+            ctx.fillRect(0, 0, width, height);
+
+            const dustCount = mapId === 'field2' ? 20 : 12;
+            for (let i = 0; i < dustCount; i++) {
+                const seed = i * 71.7;
+                const px = ((t * 42 + seed * 37) % width + width) % width;
+                const py = ((t * 14 + seed * 23 + Math.sin(t * 2 + seed) * 8) % height + height) % height;
+                const alpha = 0.18 + 0.22 * (0.5 + 0.5 * Math.sin(t * 3 + seed));
+                ctx.fillStyle = `rgba(255, 232, 185, ${alpha.toFixed(2)})`;
+                ctx.fillRect(Math.floor(px), Math.floor(py), 3, 2);
+            }
+        } else {
+            // 草原フィールド・マイラの町：爽やかな木漏れ日＋そよ風の花びら/綿毛
+            const skyGlow = ctx.createLinearGradient(0, 0, width * 0.7, height * 0.55);
+            skyGlow.addColorStop(0, 'rgba(255, 250, 215, 0.10)');
+            skyGlow.addColorStop(1, 'rgba(255, 250, 215, 0)');
+            ctx.fillStyle = skyGlow;
+            ctx.fillRect(0, 0, width, height);
+
+            const leafCount = mapId === 'town' ? 14 : 16;
+            for (let i = 0; i < leafCount; i++) {
+                const seed = i * 61.3;
+                const px = ((t * 18 + seed * 43 + Math.sin(t * 1.4 + seed) * 18) % width + width) % width;
+                const py = ((t * 12 + seed * 27) % height + height) % height;
+                const alpha = 0.28 + 0.32 * (0.5 + 0.5 * Math.sin(t * 2.8 + seed));
+                ctx.fillStyle = i % 3 === 0
+                    ? `rgba(255, 235, 245, ${alpha.toFixed(2)})`
+                    : `rgba(245, 255, 220, ${alpha.toFixed(2)})`;
+                ctx.fillRect(Math.floor(px), Math.floor(py), 3, 2);
+            }
+        }
+
+        ctx.restore();
     }
 
     // --- 戦闘シーン専用・プログラミング背景描画エンジン ---

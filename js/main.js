@@ -1,4 +1,4 @@
-// メインゲームコントローラー & ループ (v2.0.10)
+// メインゲームコントローラー & ループ (v2.1.0)
 
 class Game {
     constructor() {
@@ -6,7 +6,7 @@ class Game {
         this.ctx = this.canvas.getContext('2d');
         this.ctx.imageSmoothingEnabled = false;
 
-        this.version = 'Ver 2.0.10';
+        this.version = 'Ver 2.1.0';
         this.SAVE_SCHEMA_VERSION = 1; // 破壊的アップデート時の安全リセット用スキーマバージョン
         this.titleMenuIndex = 0;      // タイトルメニュー (0: ぼうけんをつづける, 1: さいしょからはじめる)
         this.openedChests = [];       // 開封済み宝箱 [{ mapId, x, y }]
@@ -63,6 +63,8 @@ class Game {
         this.dialogTypingTimer = null;
         this.talkingNpc = null;
         this.innFade = 0;
+        this.mapFade = 0;
+        this.areaBanner = null;
 
         this.shopNpc = null;
         this.shopItems = [];
@@ -173,6 +175,7 @@ class Game {
 
         this.state = 'EXPLORE';
         audio.playBGM(this.currentMap.bgm);
+        this.triggerMapTransition(this.currentMap.name);
         this.showSaveNotification(`冒険を再開した！ (LV ${this.player.level} / ${this.player.gold}G)`);
     }
 
@@ -198,6 +201,17 @@ class Game {
             text: msg,
             time: Date.now() + 2400
         };
+    }
+
+    triggerMapTransition(areaName) {
+        this.mapFade = 1.0;
+        if (areaName) {
+            this.areaBanner = {
+                name: areaName,
+                startTime: Date.now(),
+                duration: 2800
+            };
+        }
     }
 
     // ボスが撃破済みかどうか判定
@@ -295,6 +309,7 @@ class Game {
         this.player.x = 6;
         this.player.y = 2;
         this.player.dir = 'up';
+        this.triggerMapTransition(this.currentMap.name);
 
         this.state = 'TALK';
         const kingNpc = this.currentMap.npcs.find(n => n.id === 'king') || { name: '王様' };
@@ -739,6 +754,7 @@ class Game {
             this.player.x = portal.targetX;
             this.player.y = portal.targetY;
             audio.playBGM(this.currentMap.bgm);
+            this.triggerMapTransition(this.currentMap.name);
         }
     }
 
@@ -829,8 +845,16 @@ class Game {
             this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
         }
 
+        // マップ切替時の滑らかなフェードイン演出
+        if (this.mapFade > 0) {
+            this.ctx.fillStyle = `rgba(0, 0, 0, ${this.mapFade.toFixed(2)})`;
+            this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+            this.mapFade = Math.max(0, this.mapFade - 0.065);
+        }
+
         // セーブ等の通知メッセージ表示 (画面上部中央)
-        if (this.saveNotification && Date.now() < this.saveNotification.time) {
+        const hasSaveNotif = this.saveNotification && Date.now() < this.saveNotification.time;
+        if (hasSaveNotif) {
             const nw = 360;
             const nh = 46;
             const nx = (this.canvas.width - nw) / 2;
@@ -840,6 +864,53 @@ class Game {
             this.ctx.textAlign = 'center';
             this.ctx.fillText(this.saveNotification.text, this.canvas.width / 2, 46);
         }
+
+        // エリア名バナー表示（ステータスウィンドウと重ならない画面右上）
+        if (!hasSaveNotif && this.areaBanner) {
+            this.renderAreaBanner();
+        }
+    }
+
+    renderAreaBanner() {
+        const elapsed = Date.now() - this.areaBanner.startTime;
+        const duration = this.areaBanner.duration;
+        if (elapsed >= duration) {
+            this.areaBanner = null;
+            return;
+        }
+
+        let alpha = 1;
+        if (elapsed < 350) {
+            alpha = elapsed / 350;
+        } else if (elapsed > duration - 600) {
+            alpha = (duration - elapsed) / 600;
+        }
+
+        const bx = 176;
+        const by = 12;
+        const bw = this.canvas.width - bx - 10;
+        const bh = 40;
+        const slideOffset = elapsed < 350 ? Math.round((1 - alpha) * -10) : 0;
+
+        this.ctx.save();
+        this.ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+        const bgGrad = this.ctx.createLinearGradient(bx, by + slideOffset, bx + bw, by + slideOffset);
+        bgGrad.addColorStop(0, 'rgba(10, 12, 24, 0.88)');
+        bgGrad.addColorStop(1, 'rgba(20, 24, 42, 0.72)');
+        this.ctx.fillStyle = bgGrad;
+        this.ctx.fillRect(bx, by + slideOffset, bw, bh);
+
+        // 金色の装飾ライン
+        this.ctx.fillStyle = '#ffd166';
+        this.ctx.fillRect(bx, by + slideOffset, bw, 2);
+        this.ctx.fillRect(bx, by + slideOffset + bh - 2, bw, 2);
+        this.ctx.fillRect(bx, by + slideOffset, 3, bh);
+
+        this.ctx.fillStyle = '#fff5d6';
+        this.ctx.font = 'bold 14px monospace';
+        this.ctx.textAlign = 'center';
+        this.ctx.fillText(`✦ ${this.areaBanner.name} ✦`, bx + bw / 2, by + slideOffset + 25);
+        this.ctx.restore();
     }
 
     renderTitle() {
@@ -928,37 +999,60 @@ class Game {
 
     renderMap() {
         const tw = gfx.tileSize;
+        const now = Date.now();
         const centerX = Math.floor(this.canvas.width / 2 - tw / 2);
         const centerY = Math.floor(this.canvas.height / 2 - tw / 2);
 
         const offsetX = centerX - this.player.x * tw;
         const offsetY = centerY - this.player.y * tw;
+        const mapData = this.currentMap.data;
+        const mapH = this.currentMap.height;
+        const mapW = this.currentMap.width;
 
-        // タイル描画
-        for (let y = 0; y < this.currentMap.height; y++) {
-            for (let x = 0; x < this.currentMap.width; x++) {
+        // タイル描画（オートタイル境界・立体落ち影・アニメーション対応）
+        for (let y = 0; y < mapH; y++) {
+            for (let x = 0; x < mapW; x++) {
                 const screenX = offsetX + x * tw;
                 const screenY = offsetY + y * tw;
                 if (screenX >= -tw && screenX <= this.canvas.width && screenY >= -tw && screenY <= this.canvas.height) {
-                    const tileType = this.currentMap.data[y][x];
-                    gfx.drawTile(this.ctx, tileType, screenX, screenY, this.currentMap.id);
+                    const tileType = mapData[y][x];
+                    const neighbors = {
+                        up: y > 0 ? mapData[y - 1][x] : null,
+                        down: y < mapH - 1 ? mapData[y + 1][x] : null,
+                        left: x > 0 ? mapData[y][x - 1] : null,
+                        right: x < mapW - 1 ? mapData[y][x + 1] : null
+                    };
+                    gfx.drawTile(this.ctx, tileType, screenX, screenY, this.currentMap.id, neighbors, now);
                 }
             }
         }
 
-        // NPC描画 (撃破済みボスは非表示)
-        const npcFrame = Math.floor(Date.now() / 450) % 2;
+        // NPC描画 (撃破済みボスは非表示、足元に接地シャドウを描画)
+        const npcFrame = Math.floor(now / 450) % 2;
         for (const npc of this.currentMap.npcs) {
             if (!this.isNpcActive(npc)) continue;
             const screenX = offsetX + npc.x * tw;
             const screenY = offsetY + npc.y * tw;
             if (screenX >= -tw && screenX <= this.canvas.width && screenY >= -tw && screenY <= this.canvas.height) {
+                gfx.drawCharacterShadow(this.ctx, screenX, screenY);
                 gfx.drawCharacter(this.ctx, npc.sprite, 'down', npcFrame, screenX, screenY);
             }
         }
 
-        // プレイヤー描画
+        // プレイヤー描画（接地シャドウ付き）
+        gfx.drawCharacterShadow(this.ctx, centerX, centerY);
         gfx.drawCharacter(this.ctx, 'hero', this.player.dir, this.player.walkFrame, centerX, centerY);
+
+        // HD-2D風 環境ライティング＆パーティクル演出（UIウィンドウの下レイヤー）
+        gfx.drawMapAtmosphere(
+            this.ctx,
+            this.currentMap.id,
+            this.canvas.width,
+            this.canvas.height,
+            centerX + tw / 2,
+            centerY + tw / 2,
+            now
+        );
     }
 
     // ステータス画面 (攻撃力・防御力の合計値と補正値を明示)
@@ -1283,6 +1377,7 @@ function debugSetChapter(chapter) {
     g.safeSteps = 5;
     g.state = 'EXPLORE';
     audio.playBGM(g.currentMap.bgm);
+    g.triggerMapTransition(g.currentMap.name);
     toggleDebugModal();
 }
 
