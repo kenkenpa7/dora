@@ -1,4 +1,4 @@
-// メインゲームコントローラー & ループ (v2.1.0)
+// メインゲームコントローラー & ループ (v2.2.0)
 
 class Game {
     constructor() {
@@ -6,7 +6,7 @@ class Game {
         this.ctx = this.canvas.getContext('2d');
         this.ctx.imageSmoothingEnabled = false;
 
-        this.version = 'Ver 2.1.0';
+        this.version = 'Ver 2.2.0';
         this.SAVE_SCHEMA_VERSION = 1; // 破壊的アップデート時の安全リセット用スキーマバージョン
         this.titleMenuIndex = 0;      // タイトルメニュー (0: ぼうけんをつづける, 1: さいしょからはじめる)
         this.openedChests = [];       // 開封済み宝箱 [{ mapId, x, y }]
@@ -65,6 +65,7 @@ class Game {
         this.innFade = 0;
         this.mapFade = 0;
         this.areaBanner = null;
+        this.camera = { x: this.player.x, y: this.player.y };
 
         this.shopNpc = null;
         this.shopItems = [];
@@ -205,6 +206,10 @@ class Game {
 
     triggerMapTransition(areaName) {
         this.mapFade = 1.0;
+        if (this.camera) {
+            this.camera.x = this.player.x;
+            this.camera.y = this.player.y;
+        }
         if (areaName) {
             this.areaBanner = {
                 name: areaName,
@@ -1003,13 +1008,23 @@ class Game {
         const centerX = Math.floor(this.canvas.width / 2 - tw / 2);
         const centerY = Math.floor(this.canvas.height / 2 - tw / 2);
 
-        const offsetX = centerX - this.player.x * tw;
-        const offsetY = centerY - this.player.y * tw;
+        // 滑らかなカメラ追従補間（SFC RPG風スムーススクロール）
+        const dx = this.player.x - this.camera.x;
+        const dy = this.player.y - this.camera.y;
+        const isMoving = Math.abs(dx) + Math.abs(dy) > 0.03;
+        if (Math.abs(dx) < 0.01) this.camera.x = this.player.x;
+        else this.camera.x += dx * 0.34;
+        if (Math.abs(dy) < 0.01) this.camera.y = this.player.y;
+        else this.camera.y += dy * 0.34;
+
+        const offsetX = Math.round(centerX - this.camera.x * tw);
+        const offsetY = Math.round(centerY - this.camera.y * tw);
         const mapData = this.currentMap.data;
         const mapH = this.currentMap.height;
         const mapW = this.currentMap.width;
 
         // タイル描画（オートタイル境界・立体落ち影・アニメーション対応）
+        const glowTiles = [];
         for (let y = 0; y < mapH; y++) {
             for (let x = 0; x < mapW; x++) {
                 const screenX = offsetX + x * tw;
@@ -1023,12 +1038,16 @@ class Game {
                         right: x < mapW - 1 ? mapData[y][x + 1] : null
                     };
                     gfx.drawTile(this.ctx, tileType, screenX, screenY, this.currentMap.id, neighbors, now);
+                    if (tileType === TILE.TORCH || tileType === TILE.LAMP) {
+                        glowTiles.push({ tileType, screenX, screenY });
+                    }
                 }
             }
         }
 
-        // NPC描画 (撃破済みボスは非表示、足元に接地シャドウを描画)
+        // NPC描画 (撃破済みボスは非表示、足元に接地シャドウ＋頭上アイコン)
         const npcFrame = Math.floor(now / 450) % 2;
+        const indicators = [];
         for (const npc of this.currentMap.npcs) {
             if (!this.isNpcActive(npc)) continue;
             const screenX = offsetX + npc.x * tw;
@@ -1036,12 +1055,31 @@ class Game {
             if (screenX >= -tw && screenX <= this.canvas.width && screenY >= -tw && screenY <= this.canvas.height) {
                 gfx.drawCharacterShadow(this.ctx, screenX, screenY);
                 gfx.drawCharacter(this.ctx, npc.sprite, 'down', npcFrame, screenX, screenY);
+
+                const dist = Math.abs(npc.x - this.player.x) + Math.abs(npc.y - this.player.y);
+                const isNear = dist <= 1;
+                let icon = null;
+                if (npc.isInn) icon = '💤';
+                else if (npc.isShop) icon = '💰';
+                else if (npc.isBoss) icon = '⚔️';
+                else if (npc.id === 'king') icon = '👑';
+                else if (isNear) icon = '💬';
+
+                if (icon) {
+                    indicators.push({ screenX, screenY, icon, isNear });
+                }
             }
         }
 
-        // プレイヤー描画（接地シャドウ付き）
+        // プレイヤー描画（接地シャドウ＋歩行時の軽快なバウンス）
+        const walkBounce = isMoving ? -Math.round(Math.sin((Math.abs(dx) + Math.abs(dy)) * Math.PI) * 2) : 0;
         gfx.drawCharacterShadow(this.ctx, centerX, centerY);
-        gfx.drawCharacter(this.ctx, 'hero', this.player.dir, this.player.walkFrame, centerX, centerY);
+        gfx.drawCharacter(this.ctx, 'hero', this.player.dir, this.player.walkFrame, centerX, centerY + walkBounce);
+
+        // かがり火・街灯のローカル光源グロー（複数タイルに柔らかく光を広げる）
+        for (const g of glowTiles) {
+            gfx.drawTileGlow(this.ctx, g.tileType, g.screenX, g.screenY, this.currentMap.id, now);
+        }
 
         // HD-2D風 環境ライティング＆パーティクル演出（UIウィンドウの下レイヤー）
         gfx.drawMapAtmosphere(
@@ -1053,6 +1091,13 @@ class Game {
             centerY + tw / 2,
             now
         );
+
+        // NPC頭上吹き出し（ライティングの上からくっきり表示、会話・ショップ中は非表示）
+        if (this.state === 'EXPLORE') {
+            for (const ind of indicators) {
+                gfx.drawNpcIndicator(this.ctx, ind.screenX, ind.screenY, ind.icon, ind.isNear, now);
+            }
+        }
     }
 
     // ステータス画面 (攻撃力・防御力の合計値と補正値を明示)

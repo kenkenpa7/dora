@@ -625,13 +625,245 @@ class GraphicsEngine {
                     ]
                 };
 
+            case TILE.TORCH: {
+                // かがり火・燭台（竜王の城は魔炎・通常は暖色炎）
+                const isDark = mapId === 'dungeon3';
+                const floorBg = isDark ? '#1a1026' : (mapId === 'castle' ? '#7a7a88' : (mapId === 'town2' ? '#d4b483' : '#9c8c74'));
+                return {
+                    pal: isDark
+                        ? [floorBg, '#2b2038', '#523866', '#9b22d6', '#ff3388', '#ffd6ff']
+                        : [floorBg, '#3b2b20', '#6e563f', '#d94f1e', '#ff9922', '#fff299'],
+                    data: [
+                        "0000000500000000",
+                        "0000004540000000",
+                        "0000034543000000",
+                        "0000034543000000",
+                        "0000003430000000",
+                        "0000122222100000",
+                        "0000121112100000",
+                        "0000012221000000",
+                        "0000001210000000",
+                        "0000001210000000",
+                        "0000001210000000",
+                        "0000012221000000",
+                        "0000122222100000",
+                        "0001111111110000",
+                        "0000000000000000",
+                        "0000000000000000"
+                    ]
+                };
+            }
+
+            case TILE.PILLAR: {
+                // 大理石・砂岩・暗黒の装飾柱
+                const isDark = mapId === 'dungeon3';
+                const isDesert = mapId === 'town2';
+                const pal = isDark
+                    ? ['#1a1026', '#2a1c3d', '#4c3568', '#705294', '#120a1a']
+                    : isDesert
+                        ? ['#d4b483', '#8c6943', '#c8a572', '#f0d8a8', '#5c4328']
+                        : ['#7a7a88', '#555866', '#9aa0b2', '#dde2f0', '#333642'];
+                return {
+                    pal,
+                    data: [
+                        "0044444444444400",
+                        "0043333333332400",
+                        "0042222222221400",
+                        "0004123322144000",
+                        "0004123221140000",
+                        "0004123221140000",
+                        "0004123221140000",
+                        "0004123221140000",
+                        "0004123221140000",
+                        "0004123221140000",
+                        "0004123221140000",
+                        "0004123221140000",
+                        "0043333333332400",
+                        "0042222222221400",
+                        "0044444444444400",
+                        "0000000000000000"
+                    ]
+                };
+            }
+
+            case TILE.FLOWER: {
+                // 色とりどりの花壇（メルキドはオアシスの緑花）
+                const isDesert = mapId === 'town2';
+                return {
+                    pal: isDesert
+                        ? ['#3a8c44', '#266b30', '#58b85c', '#ff6688', '#ffe455', '#ffffff']
+                        : ['#389038', '#226b22', '#52b848', '#ff5577', '#ffdd44', '#66ccff'],
+                    data: [
+                        "1110002200011100",
+                        "1003300004400100",
+                        "0035302204540002",
+                        "0003000000400020",
+                        "0200011000005500",
+                        "2000100102053500",
+                        "0044000000005001",
+                        "0454020003300011",
+                        "0040000135302000",
+                        "0000550103000020",
+                        "1005450000044000",
+                        "1100500200454001",
+                        "0020002000040011",
+                        "0000330010000200",
+                        "0103530110550000",
+                        "1100300005450011"
+                    ]
+                };
+            }
+
+            case TILE.FOUNTAIN: {
+                // 町の広場シンボル：噴水・オアシスの泉
+                const isDesert = mapId === 'town2';
+                const bg = isDesert ? '#d4b483' : '#9c8c74';
+                return {
+                    pal: [bg, '#4d5361', '#8d96a8', '#d2daea', '#1e78c8', '#60c8ff', '#eefaff'],
+                    data: [
+                        "0000111111110000",
+                        "0011233333321100",
+                        "0123344444433210",
+                        "0134445555444310",
+                        "1234556556554321",
+                        "1344566666654431",
+                        "1345563333655431",
+                        "1345663663665431",
+                        "1345563333655431",
+                        "1344566556654431",
+                        "1234555555554321",
+                        "0134444554444310",
+                        "0123344444433210",
+                        "0011222222221100",
+                        "0000111111110000",
+                        "0000000000000000"
+                    ]
+                };
+            }
+
+            case TILE.BANNER: {
+                // 王家のタペストリー / 魔城の紅紫旗
+                const isDark = mapId === 'dungeon3';
+                const wall = isDark ? '#2a183b' : '#585866';
+                return {
+                    pal: isDark
+                        ? [wall, '#1a0a24', '#7a1030', '#c41e4a', '#e8a8ff']
+                        : [wall, '#1b2c5c', '#2b4fa8', '#4876e0', '#ffd24c'],
+                    data: [
+                        "0044444444444400",
+                        "0012222222222100",
+                        "0012333333332100",
+                        "0012344444432100",
+                        "0012342332432100",
+                        "0012343443432100",
+                        "0012343443432100",
+                        "0012342332432100",
+                        "0012344444432100",
+                        "0012333443332100",
+                        "0012222442222100",
+                        "0012222222222100",
+                        "0001222222221000",
+                        "0000122442210000",
+                        "0000014444100000",
+                        "0000000000000000"
+                    ]
+                };
+            }
+
+            case TILE.LAMP: {
+                // 町の街灯・ランタン
+                const bg = mapId === 'town2' ? '#d4b483' : '#9c8c74';
+                return {
+                    pal: [bg, '#262630', '#4d4d5e', '#ffaa22', '#fff099'],
+                    data: [
+                        "0000001111000000",
+                        "0000012222100000",
+                        "0000013443100000",
+                        "0000014444100000",
+                        "0000013443100000",
+                        "0000012222100000",
+                        "0000001221000000",
+                        "0000000120000000",
+                        "0000000120000000",
+                        "0000000120000000",
+                        "0000000120000000",
+                        "0000001221000000",
+                        "0000012222100000",
+                        "0000111111110000",
+                        "0000000000000000",
+                        "0000000000000000"
+                    ]
+                };
+            }
+
+            case TILE.PAVING: {
+                // 華やかな装飾石畳（メイン通り・広場用）
+                const isDesert = mapId === 'town2';
+                const isCastle = mapId === 'castle';
+                const pal = isDesert
+                    ? ['#b58f5c', '#d8b784', '#edd2a4', '#9a7545']
+                    : isCastle
+                        ? ['#666a78', '#8c92a4', '#b4bad0', '#505462']
+                        : ['#786c5c', '#a89a84', '#c8bca6', '#5e5447'];
+                return {
+                    pal,
+                    data: [
+                        "3333333333333333",
+                        "3222221332222213",
+                        "3211111332111113",
+                        "3212211332122113",
+                        "3211110332111103",
+                        "3111100331111003",
+                        "3333333333333333",
+                        "3221332222213323",
+                        "3211332111113323",
+                        "3210332122113323",
+                        "3100332111103313",
+                        "3333333333333333",
+                        "3222221332222213",
+                        "3211111332111113",
+                        "3111100331111003",
+                        "3333333333333333"
+                    ]
+                };
+            }
+
+            case TILE.BOOKSHELF: {
+                // 王立書庫・店内の本棚
+                return {
+                    pal: ['#3b2414', '#6b4226', '#9a6238', '#cc3344', '#3366cc', '#44aa55', '#e8c448'],
+                    data: [
+                        "0000000000000000",
+                        "0222222222222220",
+                        "0133445566334410",
+                        "0133445566334410",
+                        "0133445566334410",
+                        "0011111111111100",
+                        "0222222222222220",
+                        "0155663344556610",
+                        "0155663344556610",
+                        "0155663344556610",
+                        "0011111111111100",
+                        "0222222222222220",
+                        "0144336655443310",
+                        "0144336655443310",
+                        "0111111111111110",
+                        "0000000000000000"
+                    ]
+                };
+            }
+
             default:
                 return null;
         }
     }
 
     isWallTile(tileType) {
-        return tileType === TILE.CASTLE_WALL || tileType === TILE.TOWN_WALL || tileType === TILE.CAVE_WALL;
+        return tileType === TILE.CASTLE_WALL ||
+            tileType === TILE.TOWN_WALL ||
+            tileType === TILE.CAVE_WALL ||
+            tileType === TILE.BANNER ||
+            tileType === TILE.BOOKSHELF;
     }
 
     drawTile(ctx, tileType, x, y, mapId = 'default', neighbors = null, now = 0) {
@@ -731,6 +963,30 @@ class GraphicsEngine {
             const sway = Math.sin(t * 1.9 + x * 0.07 + y * 0.05) > 0.65 ? 0.14 : 0.06;
             ctx.fillStyle = `rgba(180, 255, 160, ${sway})`;
             ctx.fillRect(x + 8, y + 6, 6, 4);
+        } else if (tileType === TILE.TORCH) {
+            // かがり火の揺らぐ炎アニメーション
+            const flick = Math.round(Math.sin(t * 11 + x * 0.2 + y * 0.15));
+            const isDark = mapId === 'dungeon3';
+            ctx.fillStyle = isDark ? 'rgba(255, 170, 255, 0.85)' : 'rgba(255, 245, 150, 0.9)';
+            ctx.fillRect(x + 14 + flick, y + 2, 4, 5);
+            ctx.fillStyle = isDark ? 'rgba(220, 40, 140, 0.65)' : 'rgba(255, 130, 30, 0.7)';
+            ctx.fillRect(x + 12 - flick, y + 5, 8, 4);
+        } else if (tileType === TILE.FOUNTAIN) {
+            // 噴水の水しぶき＆波紋アニメーション
+            const splash = Math.sin(t * 5.2 + x * 0.1);
+            const dropY = Math.round((splash + 1) * 2.5);
+            ctx.fillStyle = 'rgba(235, 252, 255, 0.85)';
+            ctx.fillRect(x + 14, y + 8 - dropY, 4, 3);
+            ctx.fillRect(x + 9, y + 11 + Math.round(splash * 2), 3, 2);
+            ctx.fillRect(x + 20, y + 11 - Math.round(splash * 2), 3, 2);
+            if (splash > 0.3) {
+                ctx.fillStyle = 'rgba(180, 240, 255, 0.45)';
+                ctx.fillRect(x + 6, y + 18, 20, 2);
+            }
+        } else if (tileType === TILE.PILLAR) {
+            // 柱の足元シャドウ
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+            ctx.fillRect(x + 4, y + ts - 3, ts - 8, 3);
         }
 
         // --- 2. HD-2D風 2.5D立体エッジ＆落ち影 ---
@@ -765,6 +1021,34 @@ class GraphicsEngine {
         }
     }
 
+    // かがり火・街灯のローカル光源グロー（隣接タイルへ柔らかく光が広がる演出）
+    drawTileGlow(ctx, tileType, x, y, mapId, now) {
+        if (tileType !== TILE.TORCH && tileType !== TILE.LAMP) return;
+        const t = now * 0.001;
+        const cx = x + this.tileSize / 2;
+        const cy = y + (tileType === TILE.TORCH ? 8 : 7);
+        const flicker = Math.sin(t * 8.5 + x * 0.17 + y * 0.13) * 3;
+        const radius = (tileType === TILE.TORCH ? 44 : 38) + flicker;
+        const isDark = mapId === 'dungeon3';
+
+        ctx.save();
+        const grad = ctx.createRadialGradient(cx, cy, 2, cx, cy, radius);
+        if (isDark) {
+            grad.addColorStop(0, 'rgba(255, 120, 230, 0.38)');
+            grad.addColorStop(0.45, 'rgba(180, 40, 220, 0.16)');
+            grad.addColorStop(1, 'rgba(180, 40, 220, 0)');
+        } else {
+            grad.addColorStop(0, 'rgba(255, 225, 130, 0.36)');
+            grad.addColorStop(0.45, 'rgba(255, 165, 60, 0.14)');
+            grad.addColorStop(1, 'rgba(255, 165, 60, 0)');
+        }
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
     // キャラクター足元の接地シャドウ（HD-2D立体感）
     drawCharacterShadow(ctx, x, y) {
         ctx.save();
@@ -772,6 +1056,45 @@ class GraphicsEngine {
         ctx.beginPath();
         ctx.ellipse(x + this.tileSize / 2, y + this.tileSize - 3, 10, 4, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+    }
+
+    // NPC頭上の吹き出し・役割アイコン（隣接時は強調バウンス）
+    drawNpcIndicator(ctx, x, y, icon, isNear, now) {
+        if (!icon) return;
+        const t = now * 0.001;
+        const bob = Math.sin(t * (isNear ? 6.0 : 2.8) + x * 0.1) * (isNear ? 2.5 : 1.2);
+        const cx = x + this.tileSize / 2;
+        const cy = y - 10 + bob;
+
+        ctx.save();
+        // 吹き出し背景カプセル
+        const w = isNear ? 22 : 18;
+        const h = isNear ? 18 : 15;
+        ctx.fillStyle = isNear ? 'rgba(20, 24, 44, 0.92)' : 'rgba(15, 18, 32, 0.72)';
+        ctx.strokeStyle = isNear ? '#ffd166' : 'rgba(255, 255, 255, 0.5)';
+        ctx.lineWidth = isNear ? 1.5 : 1;
+        ctx.beginPath();
+        ctx.roundRect(cx - w / 2, cy - h / 2, w, h, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        // 下向きの小三角
+        if (isNear) {
+            ctx.fillStyle = '#ffd166';
+            ctx.beginPath();
+            ctx.moveTo(cx - 3, cy + h / 2);
+            ctx.lineTo(cx + 3, cy + h / 2);
+            ctx.lineTo(cx, cy + h / 2 + 4);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        ctx.font = isNear ? '11px sans-serif' : '9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(icon, cx, cy + 0.5);
         ctx.restore();
     }
 
