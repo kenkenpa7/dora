@@ -6,7 +6,7 @@ class Game {
         this.ctx = this.canvas.getContext('2d');
         this.ctx.imageSmoothingEnabled = false;
 
-        this.version = 'Ver 3.1.0';
+        this.version = 'Ver 3.1.1';
         this.SAVE_SCHEMA_VERSION = 1; // 破壊的アップデート時の安全リセット用スキーマバージョン
         this.titleMenuIndex = 0;      // タイトルメニュー (0: ぼうけんをつづける, 1: さいしょからはじめる)
         this.openedChests = [];       // 開封済み宝箱 [{ mapId, x, y }]
@@ -17,8 +17,8 @@ class Game {
         // プレイヤー初期ステータス
         this.player = {
             name: 'ゆうしゃ',
-            x: 6,
-            y: 2,
+            x: 10,
+            y: 6,
             dir: 'up',
             walkFrame: 0,
             stepCount: 0,
@@ -176,22 +176,44 @@ class Game {
 
         // マップ改装後の旧セーブ座標が通行不可マスに埋まらないよう安全補正
         if (!this.isWalkable(this.player.x, this.player.y)) {
-            if (mapId === 'town') {
-                this.player.x = 9;
-                this.player.y = 19;
-            } else {
-                const fallback = this.currentMap.portals && this.currentMap.portals[0];
-                if (fallback) {
-                    this.player.x = fallback.x;
-                    this.player.y = Math.max(1, fallback.y - 1);
-                }
-            }
+            const safe = this.findSafeSpawn(mapId);
+            this.player.x = safe.x;
+            this.player.y = safe.y;
         }
 
         this.state = 'EXPLORE';
         audio.playBGM(this.currentMap.bgm);
         this.triggerMapTransition(this.currentMap.name);
         this.showSaveNotification(`冒険を再開した！ (LV ${this.player.level} / ${this.player.gold}G)`);
+    }
+
+    // 旧セーブデータ復元時の壁埋まり防止用：対象マップの安全な通行可能座標を返す
+    findSafeSpawn(mapId) {
+        const preferred = {
+            castle: { x: 10, y: 6 },
+            town: { x: 9, y: 19 }
+        };
+        if (preferred[mapId] && this.isWalkable(preferred[mapId].x, preferred[mapId].y)) {
+            return preferred[mapId];
+        }
+        const fallback = this.currentMap.portals && this.currentMap.portals[0];
+        if (fallback) {
+            const candidates = [
+                { x: fallback.x, y: fallback.y - 1 },
+                { x: fallback.x, y: fallback.y + 1 },
+                { x: fallback.x - 1, y: fallback.y },
+                { x: fallback.x + 1, y: fallback.y }
+            ];
+            for (const c of candidates) {
+                if (this.isWalkable(c.x, c.y)) return c;
+            }
+        }
+        for (let y = 1; y < this.currentMap.height - 1; y++) {
+            for (let x = 1; x < this.currentMap.width - 1; x++) {
+                if (this.isWalkable(x, y)) return { x, y };
+            }
+        }
+        return { x: 1, y: 1 };
     }
 
     quickSave() {
@@ -325,8 +347,8 @@ class Game {
         audio.playSelect();
 
         this.currentMap = MAPS.castle;
-        this.player.x = 6;
-        this.player.y = 2;
+        this.player.x = 10;
+        this.player.y = 6;
         this.player.dir = 'up';
         this.triggerMapTransition(this.currentMap.name);
 
@@ -806,9 +828,10 @@ class Game {
 
     respawnAtCastle() {
         this.currentMap = MAPS.castle;
-        this.player.x = 6;
-        this.player.y = 2;
+        this.player.x = 10;
+        this.player.y = 6;
         this.player.dir = 'up';
+        this.triggerMapTransition(this.currentMap.name);
         this.player.hp = this.player.maxHp;
         this.player.mp = this.player.maxMp;
         this.player.gold = Math.floor(this.player.gold / 2);
@@ -1547,7 +1570,7 @@ function debugSetChapter(chapter) {
         g.player.spells = [...lv1.spells];
         g.flags = { boss1_cleared: false, boss2_cleared: false, boss3_cleared: false };
         g.currentMap = MAPS.castle;
-        g.player.x = 6; g.player.y = 2; g.player.dir = 'up';
+        g.player.x = 10; g.player.y = 6; g.player.dir = 'up';
     } else if (chapter === 2) {
         // 第2章：砂漠（LV5、銅の剣、皮の盾、銀の鍵所持）
         const lv5 = LEVEL_TABLE.find(l => l.level === 5);

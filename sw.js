@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dora-pwa-v3.1.0';
+const CACHE_NAME = 'dora-pwa-v3.1.1';
 
 // 初回インストール時に優先キャッシュする軽量コア資産
 const CORE_ASSETS = [
@@ -39,6 +39,29 @@ const DEFERRED_ASSETS = [
   './assets/hd16/villager.png',
   './assets/hd16/innkeeper.png',
   './assets/hd16/merchant.png',
+  './assets/hd16/castle_floor.png',
+  './assets/hd16/castle_carpet.png',
+  './assets/hd16/castle_wall.png',
+  './assets/hd16/castle_wall_plain.png',
+  './assets/hd16/castle_wall_top.png',
+  './assets/hd16/wood_floor.png',
+  './assets/hd16/castle_wall_arch.png',
+  './assets/hd16/castle_south_gate.png',
+  './assets/hd16/wall_torch.png',
+  './assets/hd16/library_table_set.png',
+  './assets/hd16/weapon_rack.png',
+  './assets/hd16/armory_table.png',
+  './assets/hd16/brazier_bowl.png',
+  './assets/hd16/armor_stand.png',
+  './assets/hd16/pillar.png',
+  './assets/hd16/throne.png',
+  './assets/hd16/tapestry.png',
+  './assets/hd16/bookshelf.png',
+  './assets/hd16/king.png',
+  './assets/hd16/king_seated.png',
+  './assets/hd16/scholar_seated.png',
+  './assets/hd16/soldier.png',
+  './assets/hd16/minister.png',
   './bgm/opening.mp3',
   './bgm/field.mp3',
   './bgm/town.mp3',
