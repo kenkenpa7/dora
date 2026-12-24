@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dora-pwa-v3.0.1-r1';
+const CACHE_NAME = 'dora-pwa-v3.1.0';
 
 // 初回インストール時に優先キャッシュする軽量コア資産
 const CORE_ASSETS = [
@@ -10,6 +10,7 @@ const CORE_ASSETS = [
   './js/data.js',
   './js/graphics.js',
   './js/hd16.js',
+  './js/battle_vfx.js',
   './js/battle.js',
   './js/main.js',
   './icons/icon-192.png',

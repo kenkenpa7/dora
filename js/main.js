@@ -1,4 +1,4 @@
-// メインゲームコントローラー & ループ (v3.0.1)
+// メインゲームコントローラー & ループ (v3.1.0)
 
 class Game {
     constructor() {
@@ -6,7 +6,7 @@ class Game {
         this.ctx = this.canvas.getContext('2d');
         this.ctx.imageSmoothingEnabled = false;
 
-        this.version = 'Ver 3.0.1';
+        this.version = 'Ver 3.1.0';
         this.SAVE_SCHEMA_VERSION = 1; // 破壊的アップデート時の安全リセット用スキーマバージョン
         this.titleMenuIndex = 0;      // タイトルメニュー (0: ぼうけんをつづける, 1: さいしょからはじめる)
         this.openedChests = [];       // 開封済み宝箱 [{ mapId, x, y }]
@@ -1273,23 +1273,32 @@ class Game {
 
         // 画面シェイク適用
         this.ctx.save();
-        if (b.shakeUntil && now < b.shakeUntil) {
-            const sx = Math.round((Math.random() - 0.5) * 2 * b.shakeMag);
-            const sy = Math.round((Math.random() - 0.5) * 2 * b.shakeMag);
-            this.ctx.translate(sx, sy);
+        const shake = b.vfx ? b.vfx.getScreenShake(now) : { x: 0, y: 0 };
+        if (shake.x || shake.y) {
+            this.ctx.translate(shake.x, shake.y);
         }
 
         // 戦闘フィールド背景描画 (マップごとの専用背景)
         const currentMapId = this.currentMap ? this.currentMap.id : 'field';
         gfx.drawBattleBackground(this.ctx, currentMapId, this.canvas.width, this.canvas.height);
 
+        // 大技・呪文時の背景暗転レイヤー
+        if (b.vfx) {
+            b.vfx.renderDim(this.ctx, this.canvas.width, this.canvas.height);
+        }
+
         if (b.flashScreen) {
             this.ctx.fillStyle = b.flashColor;
             this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
         }
 
-        // 1. モンスター描画（被弾時のヒットシェイク付き）
-        if (b.enemy && b.enemyHp > 0) {
+        // 1. モンスター描画（敵胴体アンカー自動追従・呼吸・突進・白飛び・撃破分解対応）
+        const showEnemy = b.enemy && (
+            b.enemyHp > 0 ||
+            b.enemyDefeatPending ||
+            (b.vfx && (b.vfx.isDissolving() || now < b.vfx.enemy.hitFlashUntil || now < b.vfx.enemy.shakeUntil))
+        );
+        if (showEnemy) {
             const monsterSizes = {
                 slime:           { size: 90,  x: 245, y: 220 },
                 slime_red:       { size: 95,  x: 242, y: 215 },
@@ -1307,36 +1316,60 @@ class Game {
                 dragon_boss:     { size: 350, x: 140, y: 65 }
             };
             const cfg = monsterSizes[b.enemy.id] || { size: 160, x: 220, y: 120 };
-            let ex = 0, ey = 0;
-            if (b.enemyShakeUntil && now < b.enemyShakeUntil) {
-                ex = Math.round((Math.random() - 0.5) * 2 * b.enemyShakeMag);
-                ey = Math.round((Math.random() - 0.5) * b.enemyShakeMag);
+            const baseSprite = b.enemy.sprite || b.enemy.id;
+            const monImg = gfx.loadMonsterImage(baseSprite) || gfx.loadMonsterImage(b.enemy.id);
+            const aspect = (monImg && monImg.complete && monImg.naturalWidth > 0)
+                ? (monImg.naturalHeight / monImg.naturalWidth)
+                : 1;
+            const baseW = cfg.size;
+            const baseH = cfg.size * aspect;
+            const isDracky = b.enemy.id.startsWith('dracky');
+            const footY = isDracky ? 300 : (cfg.y + baseH - 6);
+
+            if (b.vfx) {
+                b.vfx.setEnemyAnchor(
+                    cfg.x + baseW * 0.5,
+                    cfg.y + baseH * 0.54,
+                    footY,
+                    Math.max(baseW, baseH) * 0.52
+                );
             }
 
-            // モンスター足元シャドウ (接地感・浮遊感のリアル演出)
+            const tf = b.vfx
+                ? b.vfx.getEnemyTransform(now)
+                : { scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0, isWhite: false, dissolve: 0 };
+
+            // モンスター足元シャドウ (接地感・浮遊感・突進/消滅連動)
             this.ctx.save();
-            this.ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+            this.ctx.fillStyle = `rgba(0, 0, 0, ${(0.40 * (1 - tf.dissolve)).toFixed(3)})`;
             this.ctx.beginPath();
-            const shadowX = cfg.x + cfg.size / 2 + ex;
-            const isDracky = b.enemy.id.startsWith('dracky');
-            const shadowY = isDracky ? 300 : (cfg.y + cfg.size - 6);
-            const shadowRadiusX = isDracky ? 48 : (cfg.size * 0.36);
-            const shadowRadiusY = isDracky ? 10 : (cfg.size * 0.1);
-            this.ctx.ellipse(shadowX, shadowY, shadowRadiusX, shadowRadiusY, 0, 0, Math.PI * 2);
+            const shadowX = cfg.x + baseW / 2 + tf.offsetX;
+            const shadowRadiusX = (isDracky ? 48 : (baseW * 0.36)) * tf.scaleX;
+            const shadowRadiusY = isDracky ? 10 : (baseW * 0.1);
+            this.ctx.ellipse(shadowX, footY, Math.max(4, shadowRadiusX), shadowRadiusY, 0, 0, Math.PI * 2);
             this.ctx.fill();
             this.ctx.restore();
 
-            if (!b.enemyFlash) {
-                gfx.drawMonster(this.ctx, b.enemy.id, cfg.x + ex, cfg.y + ey, cfg.size);
-            }
+            gfx.drawMonster(this.ctx, b.enemy.id, cfg.x, cfg.y, cfg.size, {
+                scaleX: tf.scaleX,
+                scaleY: tf.scaleY,
+                offsetX: tf.offsetX,
+                offsetY: tf.offsetY,
+                isWhite: tf.isWhite,
+                dissolve: tf.dissolve,
+                vfx: b.vfx
+            });
         }
 
-        // 2. ステータスウィンドウ (左上・HP/MPカラーバー付き)
+        // 2. ステータスウィンドウ (左上・HP/MPカラーバー＋回復時の数値発光演出付き)
         gfx.drawWindow(this.ctx, 16, 16, 152, 146);
         const herbs = this.player.items['やくそう'] || this.player.herbs || 0;
         const mpPots = this.player.items['まほうのせいすい'] || 0;
-        const hpRatio = this.player.maxHp > 0 ? Math.max(0, Math.min(1, this.player.hp / this.player.maxHp)) : 0;
-        const mpRatio = this.player.maxMp > 0 ? Math.max(0, Math.min(1, this.player.mp / this.player.maxMp)) : 0;
+        const stDisp = b.vfx
+            ? b.vfx.getStatusDisplay(this.player, now)
+            : { displayHp: this.player.hp, hpGlow: 0, displayMp: this.player.mp, mpGlow: 0 };
+        const hpRatio = this.player.maxHp > 0 ? Math.max(0, Math.min(1, stDisp.displayHp / this.player.maxHp)) : 0;
+        const mpRatio = this.player.maxMp > 0 ? Math.max(0, Math.min(1, stDisp.displayMp / this.player.maxMp)) : 0;
         const hpColor = hpRatio <= 0.25 ? '#ef4444' : (hpRatio <= 0.5 ? '#f59e0b' : '#22c55e');
 
         this.ctx.fillStyle = '#fff6df';
@@ -1344,19 +1377,59 @@ class Game {
         this.ctx.textAlign = 'left';
         this.ctx.fillText(`${this.player.name}  LV${this.player.level}`, 26, 38);
 
-        this.ctx.fillStyle = '#ffffff';
-        this.ctx.fillText(`HP : ${this.player.hp}/${this.player.maxHp}`, 26, 59);
+        // HP数値テキスト（回復時のみエメラルド〜白に上品発光）
+        this.ctx.save();
+        if (stDisp.hpGlow > 0.01) {
+            this.ctx.shadowColor = '#4ade80';
+            this.ctx.shadowBlur = 14 * stDisp.hpGlow;
+            this.ctx.fillStyle = stDisp.hpGlow > 0.55 ? '#dcfce7' : '#86efac';
+        } else {
+            this.ctx.fillStyle = '#ffffff';
+        }
+        this.ctx.fillText(`HP : ${stDisp.displayHp}/${this.player.maxHp}`, 26, 59);
+        this.ctx.restore();
+
         this.ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
         this.ctx.fillRect(26, 64, 130, 5);
+        this.ctx.save();
+        if (stDisp.hpGlow > 0.01) {
+            this.ctx.shadowColor = '#4ade80';
+            this.ctx.shadowBlur = 10 * stDisp.hpGlow;
+        }
         this.ctx.fillStyle = hpColor;
         this.ctx.fillRect(26, 64, Math.round(130 * hpRatio), 5);
+        if (stDisp.hpGlow > 0.01) {
+            this.ctx.fillStyle = `rgba(220, 252, 231, ${(stDisp.hpGlow * 0.65).toFixed(3)})`;
+            this.ctx.fillRect(26, 64, Math.round(130 * hpRatio), 5);
+        }
+        this.ctx.restore();
 
-        this.ctx.fillStyle = '#ffffff';
-        this.ctx.fillText(`MP : ${this.player.mp}/${this.player.maxMp}`, 26, 86);
+        // MP数値テキスト（MP回復時のみシアン〜白に発光）
+        this.ctx.save();
+        if (stDisp.mpGlow > 0.01) {
+            this.ctx.shadowColor = '#38bdf8';
+            this.ctx.shadowBlur = 14 * stDisp.mpGlow;
+            this.ctx.fillStyle = stDisp.mpGlow > 0.55 ? '#e0f2fe' : '#7dd3fc';
+        } else {
+            this.ctx.fillStyle = '#ffffff';
+        }
+        this.ctx.fillText(`MP : ${stDisp.displayMp}/${this.player.maxMp}`, 26, 86);
+        this.ctx.restore();
+
         this.ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
         this.ctx.fillRect(26, 91, 130, 5);
+        this.ctx.save();
+        if (stDisp.mpGlow > 0.01) {
+            this.ctx.shadowColor = '#38bdf8';
+            this.ctx.shadowBlur = 10 * stDisp.mpGlow;
+        }
         this.ctx.fillStyle = '#38bdf8';
         this.ctx.fillRect(26, 91, Math.round(130 * mpRatio), 5);
+        if (stDisp.mpGlow > 0.01) {
+            this.ctx.fillStyle = `rgba(224, 242, 254, ${(stDisp.mpGlow * 0.65).toFixed(3)})`;
+            this.ctx.fillRect(26, 91, Math.round(130 * mpRatio), 5);
+        }
+        this.ctx.restore();
 
         this.ctx.fillStyle = '#e2e8f0';
         this.ctx.fillText(`草:${herbs} 水:${mpPots}`, 26, 118);
@@ -1405,7 +1478,7 @@ class Game {
         this.ctx.font = '15px monospace';
         this.ctx.fillText(b.currentMessage, 32, msgY + 38);
 
-        if (b.currentMessage && b.phase !== 'COMMAND' && b.phase !== 'SPELL_SELECT') {
+        if (b.currentMessage && !b.sequenceActive && b.phase !== 'COMMAND' && b.phase !== 'SPELL_SELECT') {
             const blink = Math.floor(now / 300) % 2 === 0;
             if (blink) {
                 this.ctx.fillStyle = '#00ffcc';
@@ -1413,9 +1486,10 @@ class Game {
             }
         }
 
-        // 5. 斬撃・呪文パーティクル・ダメージ数値ポップアップ描画
-        if (typeof b.renderEffects === 'function') {
-            b.renderEffects(this.ctx, now);
+        // 5. 段階VFX・パーティクル・数値ポップアップ・フラッシュ＆画面端ビネット描画
+        if (b.vfx) {
+            b.vfx.renderEffects(this.ctx, now);
+            b.vfx.renderOverlays(this.ctx, this.canvas.width, this.canvas.height);
         }
 
         this.ctx.restore();
@@ -1448,6 +1522,9 @@ function debugSetChapter(chapter) {
     // 戦闘中からのワープ時にも安全に戦闘状態を完全リセット
     if (g.battle) {
         g.battle.clearTimers();
+        if (g.battle.vfx) g.battle.vfx.reset();
+        g.battle.enemyDefeatPending = false;
+        g.battle.sequenceActive = false;
         g.battle.active = false;
         g.battle.phase = 'START';
         g.battle.messageQueue = [];
