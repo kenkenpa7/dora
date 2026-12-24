@@ -79,6 +79,16 @@ class SoundEngine {
         this.currentBgmSource = source;
     }
 
+    setMuted(muted) {
+        this.isMuted = Boolean(muted);
+        if (this.bgmGain && this.ctx) {
+            this.bgmGain.gain.setValueAtTime(this.isMuted ? 0 : this.bgmVolume, this.ctx.currentTime);
+        }
+        if (this.isMuted) {
+            this.stopBGM();
+        }
+    }
+
     stopBGM() {
         if (this.currentBgmSource) {
             try {
@@ -91,34 +101,42 @@ class SoundEngine {
     }
 
     // --- ワンショット効果音再生 (Web Audio API) ---
-    async playSE(url, volume = 0.80) {
+    async playSE(url, volume = 0.80, delaySec = 0) {
         if (this.isMuted) return;
         this.init();
 
         const buffer = await this.loadAudioBuffer(url);
-        if (!buffer) return;
+        if (!buffer || this.isMuted) return;
 
         const source = this.ctx.createBufferSource();
         source.buffer = buffer;
 
         const gainNode = this.ctx.createGain();
-        gainNode.gain.setValueAtTime(volume, this.ctx.currentTime);
+        const startTime = this.ctx.currentTime + delaySec;
+        gainNode.gain.setValueAtTime(volume, startTime);
 
         source.connect(gainNode);
         gainNode.connect(this.masterGain);
-        source.start(0);
+        source.start(startTime);
     }
 
     // 敵があらわれた時の緊迫エンカウント効果音 (ドラクエ風2回連続リピート)
-    playEncounter() {
+    async playEncounter() {
         if (this.isMuted) return;
         this.init();
-        this.playSE('bgm/encounter.wav', 0.20);
-        setTimeout(() => {
-            if (!this.isMuted) {
-                this.playSE('bgm/encounter.wav', 0.20);
-            }
-        }, 420);
+        const buffer = await this.loadAudioBuffer('bgm/encounter.wav');
+        if (!buffer || this.isMuted) return;
+
+        const now = this.ctx.currentTime;
+        [0, 0.42].forEach((offset) => {
+            const source = this.ctx.createBufferSource();
+            source.buffer = buffer;
+            const gainNode = this.ctx.createGain();
+            gainNode.gain.setValueAtTime(0.20, now + offset);
+            source.connect(gainNode);
+            gainNode.connect(this.masterGain);
+            source.start(now + offset);
+        });
     }
 
     // 正統派戦闘勝利ファンファーレ (ド-ド-ド-ファ-ソ-ラ-ド！)
@@ -236,46 +254,35 @@ class SoundEngine {
         osc.stop(now + 0.21);
     }
 
+    scheduleTone(freq, startTime, duration, volume, type = 'triangle', stopPad = 0.01) {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, startTime);
+        gain.gain.setValueAtTime(volume, startTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(startTime);
+        osc.stop(startTime + duration + stopPad);
+    }
+
     playMagic() {
         if (this.isMuted) return;
         this.init();
+        const now = this.ctx.currentTime;
         for (let i = 0; i < 5; i++) {
-            setTimeout(() => {
-                if (this.isMuted) return;
-                const now = this.ctx.currentTime;
-                const osc = this.ctx.createOscillator();
-                const gain = this.ctx.createGain();
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(500 + i * 150, now);
-                gain.gain.setValueAtTime(0.40, now);
-                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
-                osc.connect(gain);
-                gain.connect(this.masterGain);
-                osc.start(now);
-                osc.stop(now + 0.13);
-            }, i * 40);
+            this.scheduleTone(500 + i * 150, now + i * 0.04, 0.12, 0.40);
         }
     }
 
     playHeal() {
         if (this.isMuted) return;
+        this.init();
+        const now = this.ctx.currentTime;
         const notes = [523, 659, 783, 1046];
         notes.forEach((f, idx) => {
-            setTimeout(() => {
-                if (this.isMuted) return;
-                this.init();
-                const now = this.ctx.currentTime;
-                const osc = this.ctx.createOscillator();
-                const gain = this.ctx.createGain();
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(f, now);
-                gain.gain.setValueAtTime(0.45, now);
-                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
-                osc.connect(gain);
-                gain.connect(this.masterGain);
-                osc.start(now);
-                osc.stop(now + 0.19);
-            }, idx * 60);
+            this.scheduleTone(f, now + idx * 0.06, 0.18, 0.45);
         });
     }
 
@@ -298,49 +305,26 @@ class SoundEngine {
 
     playStairs() {
         if (this.isMuted) return;
+        this.init();
+        const now = this.ctx.currentTime;
         const notes = [220, 290, 370, 440];
         notes.forEach((f, idx) => {
-            setTimeout(() => {
-                if (this.isMuted) return;
-                this.init();
-                const now = this.ctx.currentTime;
-                const osc = this.ctx.createOscillator();
-                const gain = this.ctx.createGain();
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(f, now);
-                gain.gain.setValueAtTime(0.45, now);
-                gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
-                osc.connect(gain);
-                gain.connect(this.masterGain);
-                osc.start(now);
-                osc.stop(now + 0.10);
-            }, idx * 65);
+            this.scheduleTone(f, now + idx * 0.065, 0.09, 0.45);
         });
     }
 
     playLevelUp() {
+        if (this.isMuted) return;
+        this.init();
+        const now = this.ctx.currentTime;
         const notes = [
             { f: 523, d: 0.12 }, { f: 587, d: 0.12 }, { f: 659, d: 0.12 },
             { f: 783, d: 0.25 }, { f: 659, d: 0.12 }, { f: 783, d: 0.50 }
         ];
-        let delay = 0;
-        notes.forEach(n => {
-            setTimeout(() => {
-                if (this.isMuted) return;
-                this.init();
-                const now = this.ctx.currentTime;
-                const osc = this.ctx.createOscillator();
-                const gain = this.ctx.createGain();
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(n.f, now);
-                gain.gain.setValueAtTime(0.55, now);
-                gain.gain.exponentialRampToValueAtTime(0.0001, now + n.d);
-                osc.connect(gain);
-                gain.connect(this.masterGain);
-                osc.start(now);
-                osc.stop(now + n.d + 0.02);
-            }, delay);
-            delay += n.d * 1000 * 0.9;
+        let offset = 0;
+        notes.forEach((n) => {
+            this.scheduleTone(n.f, now + offset, n.d, 0.55, 'triangle', 0.02);
+            offset += n.d * 0.9;
         });
     }
 

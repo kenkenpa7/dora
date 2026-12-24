@@ -1,8 +1,9 @@
-const CACHE_NAME = 'dora-pwa-v2.0.9';
-const ASSETS_TO_CACHE = [
+const CACHE_NAME = 'dora-pwa-v2.0.10';
+
+// 初回インストール時に優先キャッシュする軽量コア資産
+const CORE_ASSETS = [
   './',
   './index.html',
-  './monster_viewer.html',
   './manifest.json',
   './css/style.css',
   './js/audio.js',
@@ -13,55 +14,77 @@ const ASSETS_TO_CACHE = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
-  './bgm/battle.mp3',
-  './bgm/boss.mp3',
-  './bgm/castle.mp3',
-  './bgm/dungeon.mp3',
-  './bgm/encounter.wav',
-  './bgm/ending.mp3',
-  './bgm/field.mp3',
-  './bgm/inn.wav',
-  './bgm/opening.mp3',
-  './bgm/town.mp3',
-  './bgm/victory.wav'
+  './assets/monsters/slime.png'
 ];
 
-// インストール時: 全アセットをダウンロード完了後にアクティベート
+// アクティベート後にバックグラウンドで順次キャッシュする音声・追加アセット
+const DEFERRED_ASSETS = [
+  './monster_viewer.html',
+  './assets/monsters/dracky.png',
+  './assets/monsters/skeleton.png',
+  './assets/monsters/wizard.png',
+  './assets/monsters/golem.png',
+  './assets/monsters/dragon.png',
+  './bgm/opening.mp3',
+  './bgm/field.mp3',
+  './bgm/town.mp3',
+  './bgm/castle.mp3',
+  './bgm/dungeon.mp3',
+  './bgm/battle.mp3',
+  './bgm/boss.mp3',
+  './bgm/ending.mp3',
+  './bgm/encounter.wav',
+  './bgm/victory.wav',
+  './bgm/inn.wav'
+];
+
+async function cacheAssetIfMissing(cache, url) {
+  try {
+    const existing = await cache.match(url, { ignoreSearch: true });
+    if (existing) return;
+    const response = await fetch(url, { cache: 'no-cache' });
+    if (response.ok) {
+      await cache.put(url, response);
+    }
+  } catch (err) {
+    console.warn('[Service Worker] Failed to cache:', url, err);
+  }
+}
+
+async function warmDeferredCache() {
+  const cache = await caches.open(CACHE_NAME);
+  for (const url of DEFERRED_ASSETS) {
+    await cacheAssetIfMissing(cache, url);
+  }
+}
+
+// インストール時: 軽量なコア資産のみ先にプリキャッシュして初期帯域競合を回避
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
-      console.log('[Service Worker] Precaching all assets...');
       await Promise.allSettled(
-        ASSETS_TO_CACHE.map(async (url) => {
-          try {
-            const response = await fetch(url, { cache: 'no-cache' });
-            if (response.ok) {
-              await cache.put(url, response);
-            }
-          } catch (err) {
-            console.warn('[Service Worker] Failed to cache:', url, err);
-          }
-        })
+        CORE_ASSETS.map((url) => cacheAssetIfMissing(cache, url))
       );
-      console.log('[Service Worker] Precaching completed.');
       self.skipWaiting();
     })
   );
 });
 
-// アクティベート時: 古いバージョンのキャッシュを安全に削除
+// アクティベート時: 古いキャッシュを削除し、重量アセットはバックグラウンドで順次キャッシュ
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keyList) => {
       return Promise.all(
         keyList.map((key) => {
           if (key !== CACHE_NAME) {
-            console.log('[Service Worker] Removing old cache:', key);
             return caches.delete(key);
           }
         })
       );
-    }).then(() => self.clients.claim())
+    }).then(() => self.clients.claim()).then(() => {
+      // オフライン完全対応を維持しつつ初期ロードをブロックしないよう非同期でウォームアップ
+      warmDeferredCache();
+    })
   );
 });
 

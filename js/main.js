@@ -1,4 +1,4 @@
-// メインゲームコントローラー & ループ (v2.0.1 完全版)
+// メインゲームコントローラー & ループ (v2.0.10)
 
 class Game {
     constructor() {
@@ -6,7 +6,7 @@ class Game {
         this.ctx = this.canvas.getContext('2d');
         this.ctx.imageSmoothingEnabled = false;
 
-        this.version = 'Ver 2.0.9';
+        this.version = 'Ver 2.0.10';
         this.SAVE_SCHEMA_VERSION = 1; // 破壊的アップデート時の安全リセット用スキーマバージョン
         this.titleMenuIndex = 0;      // タイトルメニュー (0: ぼうけんをつづける, 1: さいしょからはじめる)
         this.openedChests = [];       // 開封済み宝箱 [{ mapId, x, y }]
@@ -129,13 +129,13 @@ class Game {
             // スキーマバージョンの厳格検証 (破壊的変更時の安全強制リセット)
             if (!data || data.schemaVersion !== this.SAVE_SCHEMA_VERSION) {
                 console.warn('⚠️ セーブデータが旧バージョンまたは互換性がないため、安全のためにリセットしました。');
-                localStorage.removeItem('dora_save_data');
+                try { localStorage.removeItem('dora_save_data'); } catch (_) {}
                 return null;
             }
             return data;
         } catch (e) {
             console.error('⚠️ セーブデータの破損を検知したため安全にリセットしました:', e);
-            localStorage.removeItem('dora_save_data');
+            try { localStorage.removeItem('dora_save_data'); } catch (_) {}
             return null;
         }
     }

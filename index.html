@@ -20,7 +20,7 @@
 <body>
     <div class="game-container">
         <header class="header-bar">
-            <span class="title-tag">⚔️ DRAGON QUEST I 風 RPG <span style="font-size:0.75em; opacity:0.75; font-weight:normal;">v2.0.9</span></span>
+            <span class="title-tag">⚔️ DRAGON QUEST I 風 RPG <span style="font-size:0.75em; opacity:0.75; font-weight:normal;">v2.0.10</span></span>
             <div class="header-actions">
                 <button id="saveBtn" class="header-btn" onclick="quickSave()">💾 セーブ</button>
                 <button id="debugBtn" class="header-btn" onclick="toggleDebugModal()" style="display: none;">🧪 テスト</button>
@@ -81,20 +81,45 @@
     </div>
 
     <!-- ゲームスクリプト読み込み -->
-    <script src="js/audio.js"></script>
-    <script src="js/data.js"></script>
-    <script src="js/graphics.js"></script>
-    <script src="js/battle.js"></script>
-    <script src="js/main.js"></script>
+    <script defer src="js/audio.js"></script>
+    <script defer src="js/data.js"></script>
+    <script defer src="js/graphics.js"></script>
+    <script defer src="js/battle.js"></script>
+    <script defer src="js/main.js"></script>
 
     <script>
+        function getCurrentBgmType(game) {
+            if (!game) return null;
+            switch (game.state) {
+                case 'TITLE':
+                    return 'opening';
+                case 'ENDING':
+                    return 'ending';
+                case 'BATTLE':
+                    return (game.battle && game.battle.enemy && game.battle.enemy.isBoss) ? 'boss' : 'battle';
+                case 'EXPLORE':
+                case 'TALK':
+                case 'SHOP':
+                    return game.currentMap ? game.currentMap.bgm : null;
+                default:
+                    return game.currentMap ? game.currentMap.bgm : null;
+            }
+        }
+
         function toggleMute() {
             if (typeof audio !== 'undefined') {
-                audio.isMuted = !audio.isMuted;
-                if (audio.isMuted) {
-                    audio.stopBGM();
-                } else if (window.game && window.game.state === 'EXPLORE') {
-                    audio.playBGM(window.game.currentMap.bgm);
+                const nextMuted = !audio.isMuted;
+                if (typeof audio.setMuted === 'function') {
+                    audio.setMuted(nextMuted);
+                } else {
+                    audio.isMuted = nextMuted;
+                    if (nextMuted) audio.stopBGM();
+                }
+                if (!audio.isMuted && window.game) {
+                    const bgmType = getCurrentBgmType(window.game);
+                    if (bgmType) {
+                        audio.playBGM(bgmType);
+                    }
                 }
                 const btn = document.getElementById('soundToggle');
                 btn.textContent = audio.isMuted ? '🔇 サウンド: OFF' : '🔊 サウンド: ON';
