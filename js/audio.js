@@ -220,205 +220,21 @@ class SoundEngine {
         osc.stop(now + 0.11);
     }
 
-    getNoiseBuffer() {
-        this.init();
-        if (this.noiseBuffer) return this.noiseBuffer;
-        const sampleRate = this.ctx.sampleRate;
-        const length = Math.floor(sampleRate * 1.0);
-        const buffer = this.ctx.createBuffer(1, length, sampleRate);
-        const data = buffer.getChannelData(0);
-        for (let i = 0; i < length; i++) {
-            data[i] = Math.random() * 2 - 1;
-        }
-        this.noiseBuffer = buffer;
-        return buffer;
-    }
-
-    // 武器の振り抜き音（「シュッ！」タメ用）
-    playSwing() {
+    playHit() {
         if (this.isMuted) return;
         this.init();
         const now = this.ctx.currentTime;
-        const src = this.ctx.createBufferSource();
-        src.buffer = this.getNoiseBuffer();
-        const filter = this.ctx.createBiquadFilter();
-        filter.type = 'bandpass';
-        filter.Q.setValueAtTime(2.6, now);
-        filter.frequency.setValueAtTime(2400, now);
-        filter.frequency.exponentialRampToValueAtTime(620, now + 0.11);
-        const gain = this.ctx.createGain();
-        gain.gain.setValueAtTime(0.01, now);
-        gain.gain.linearRampToValueAtTime(0.36, now + 0.025);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-        src.connect(filter);
-        filter.connect(gain);
-        gain.connect(this.masterGain);
-        src.start(now);
-        src.stop(now + 0.13);
-    }
-
-    // 会心の一撃・予告チャージ音（「キラーン！」）
-    playCritCharge() {
-        if (this.isMuted) return;
-        this.init();
-        const now = this.ctx.currentTime;
-        const notes = [1046, 1568, 2093, 2637];
-        notes.forEach((f, idx) => {
-            this.scheduleTone(f, now + idx * 0.045, 0.22, 0.34, 'triangle', 0.02);
-        });
-    }
-
-    // 着弾音（通常：斬撃ノイズ＋打撃 / 会心：重低音＋高音リング＋衝撃波）
-    playHit(isCritical = false) {
-        if (this.isMuted) return;
-        this.init();
-        const now = this.ctx.currentTime;
-
-        // 打撃ボディ
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
         osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(isCritical ? 300 : 250, now);
-        osc.frequency.exponentialRampToValueAtTime(isCritical ? 36 : 52, now + (isCritical ? 0.24 : 0.15));
-        gain.gain.setValueAtTime(isCritical ? 0.72 : 0.56, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + (isCritical ? 0.25 : 0.16));
+        osc.frequency.setValueAtTime(240, now);
+        osc.frequency.exponentialRampToValueAtTime(50, now + 0.16);
+        gain.gain.setValueAtTime(0.60, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
         osc.connect(gain);
         gain.connect(this.masterGain);
         osc.start(now);
-        osc.stop(now + (isCritical ? 0.26 : 0.17));
-
-        // 斬撃インパクトノイズ（「ザクッ！」）
-        const nSrc = this.ctx.createBufferSource();
-        nSrc.buffer = this.getNoiseBuffer();
-        const filter = this.ctx.createBiquadFilter();
-        filter.type = 'bandpass';
-        filter.Q.setValueAtTime(1.4, now);
-        filter.frequency.setValueAtTime(isCritical ? 1800 : 1400, now);
-        filter.frequency.exponentialRampToValueAtTime(320, now + (isCritical ? 0.14 : 0.08));
-        const nGain = this.ctx.createGain();
-        nGain.gain.setValueAtTime(isCritical ? 0.52 : 0.32, now);
-        nGain.gain.exponentialRampToValueAtTime(0.001, now + (isCritical ? 0.15 : 0.09));
-        nSrc.connect(filter);
-        filter.connect(nGain);
-        nGain.connect(this.masterGain);
-        nSrc.start(now);
-        nSrc.stop(now + (isCritical ? 0.16 : 0.10));
-
-        // 会心時はサブベース＋金属残響を追加
-        if (isCritical) {
-            const sub = this.ctx.createOscillator();
-            const subGain = this.ctx.createGain();
-            sub.type = 'triangle';
-            sub.frequency.setValueAtTime(125, now);
-            sub.frequency.exponentialRampToValueAtTime(28, now + 0.30);
-            subGain.gain.setValueAtTime(0.75, now);
-            subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.31);
-            sub.connect(subGain);
-            subGain.connect(this.masterGain);
-            sub.start(now);
-            sub.stop(now + 0.32);
-
-            this.scheduleTone(1760, now + 0.02, 0.26, 0.24, 'sine', 0.02);
-        }
-    }
-
-    // 敵の攻撃予備動作音（引き・ブレス吸い込み）
-    playEnemyWindup(isBreath = false) {
-        if (this.isMuted) return;
-        this.init();
-        const now = this.ctx.currentTime;
-        if (isBreath) {
-            const src = this.ctx.createBufferSource();
-            src.buffer = this.getNoiseBuffer();
-            const filter = this.ctx.createBiquadFilter();
-            filter.type = 'bandpass';
-            filter.Q.setValueAtTime(2.0, now);
-            filter.frequency.setValueAtTime(220, now);
-            filter.frequency.exponentialRampToValueAtTime(740, now + 0.32);
-            const gain = this.ctx.createGain();
-            gain.gain.setValueAtTime(0.02, now);
-            gain.gain.linearRampToValueAtTime(0.38, now + 0.26);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
-            src.connect(filter);
-            filter.connect(gain);
-            gain.connect(this.masterGain);
-            src.start(now);
-            src.stop(now + 0.38);
-        } else {
-            const osc = this.ctx.createOscillator();
-            const gain = this.ctx.createGain();
-            osc.type = 'triangle';
-            osc.frequency.setValueAtTime(110, now);
-            osc.frequency.exponentialRampToValueAtTime(195, now + 0.14);
-            gain.gain.setValueAtTime(0.28, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-            osc.connect(gain);
-            gain.connect(this.masterGain);
-            osc.start(now);
-            osc.stop(now + 0.17);
-        }
-    }
-
-    // 攻撃呪文・ブレス着弾音（雷鳴・爆炎）
-    playSpellImpact(kind = 'fire') {
-        if (this.isMuted) return;
-        this.init();
-        const now = this.ctx.currentTime;
-        const src = this.ctx.createBufferSource();
-        src.buffer = this.getNoiseBuffer();
-        const filter = this.ctx.createBiquadFilter();
-        const gain = this.ctx.createGain();
-
-        if (kind === 'thunder') {
-            filter.type = 'lowpass';
-            filter.frequency.setValueAtTime(2600, now);
-            filter.frequency.exponentialRampToValueAtTime(160, now + 0.44);
-            gain.gain.setValueAtTime(0.68, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
-            this.scheduleTone(1600, now, 0.08, 0.30, 'sawtooth', 0.01);
-            this.scheduleTone(95, now, 0.34, 0.55, 'triangle', 0.02);
-        } else {
-            filter.type = 'bandpass';
-            filter.Q.setValueAtTime(1.1, now);
-            filter.frequency.setValueAtTime(640, now);
-            filter.frequency.exponentialRampToValueAtTime(170, now + 0.34);
-            gain.gain.setValueAtTime(0.58, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
-            this.scheduleTone(120, now, 0.22, 0.45, 'triangle', 0.02);
-        }
-        src.connect(filter);
-        filter.connect(gain);
-        gain.connect(this.masterGain);
-        src.start(now);
-        src.stop(now + 0.48);
-    }
-
-    // 敵撃破・分解消滅専用SE（レトロRPG風の「ザザザッ…シュワァ…」）
-    playEnemyDefeat() {
-        if (this.isMuted) return;
-        this.init();
-        const now = this.ctx.currentTime;
-        const steps = 7;
-        for (let i = 0; i < steps; i++) {
-            const t = now + i * 0.085;
-            const src = this.ctx.createBufferSource();
-            src.buffer = this.getNoiseBuffer();
-            const filter = this.ctx.createBiquadFilter();
-            filter.type = 'bandpass';
-            filter.Q.setValueAtTime(2.2, t);
-            filter.frequency.setValueAtTime(1150 - i * 130, t);
-            const gain = this.ctx.createGain();
-            const vol = Math.max(0.08, 0.42 - i * 0.045);
-            gain.gain.setValueAtTime(vol, t);
-            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
-            src.connect(filter);
-            filter.connect(gain);
-            gain.connect(this.masterGain);
-            src.start(t);
-            src.stop(t + 0.09);
-
-            this.scheduleTone(540 - i * 55, t, 0.07, vol * 0.45, 'square', 0.01);
-        }
+        osc.stop(now + 0.17);
     }
 
     playPlayerHit() {

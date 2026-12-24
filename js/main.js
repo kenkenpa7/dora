@@ -1,4 +1,4 @@
-// メインゲームコントローラー & ループ (v3.0.3)
+// メインゲームコントローラー & ループ (v3.0.1)
 
 class Game {
     constructor() {
@@ -6,7 +6,7 @@ class Game {
         this.ctx = this.canvas.getContext('2d');
         this.ctx.imageSmoothingEnabled = false;
 
-        this.version = 'Ver 3.0.3';
+        this.version = 'Ver 3.0.1';
         this.SAVE_SCHEMA_VERSION = 1; // 破壊的アップデート時の安全リセット用スキーマバージョン
         this.titleMenuIndex = 0;      // タイトルメニュー (0: ぼうけんをつづける, 1: さいしょからはじめる)
         this.openedChests = [];       // 開封済み宝箱 [{ mapId, x, y }]
@@ -1273,32 +1273,23 @@ class Game {
 
         // 画面シェイク適用
         this.ctx.save();
-        const shake = b.vfx ? b.vfx.getScreenShake(now) : { x: 0, y: 0 };
-        if (shake.x || shake.y) {
-            this.ctx.translate(shake.x, shake.y);
+        if (b.shakeUntil && now < b.shakeUntil) {
+            const sx = Math.round((Math.random() - 0.5) * 2 * b.shakeMag);
+            const sy = Math.round((Math.random() - 0.5) * 2 * b.shakeMag);
+            this.ctx.translate(sx, sy);
         }
 
         // 戦闘フィールド背景描画 (マップごとの専用背景)
         const currentMapId = this.currentMap ? this.currentMap.id : 'field';
         gfx.drawBattleBackground(this.ctx, currentMapId, this.canvas.width, this.canvas.height);
 
-        // 大技・呪文時の背景暗転レイヤー
-        if (b.vfx) {
-            b.vfx.renderDim(this.ctx, this.canvas.width, this.canvas.height);
-        }
-
         if (b.flashScreen) {
             this.ctx.fillStyle = b.flashColor;
             this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
         }
 
-        // 1. モンスター描画（待機呼吸・突進・白飛び被弾・トドメ硬直・撃破分解消滅対応）
-        const showEnemy = b.enemy && (
-            b.enemyHp > 0 ||
-            b.enemyDefeatPending ||
-            (b.vfx && (b.vfx.isDissolving() || now < b.vfx.enemy.hitFlashUntil || now < b.vfx.enemy.shakeUntil))
-        );
-        if (showEnemy) {
+        // 1. モンスター描画（被弾時のヒットシェイク付き）
+        if (b.enemy && b.enemyHp > 0) {
             const monsterSizes = {
                 slime:           { size: 90,  x: 245, y: 220 },
                 slime_red:       { size: 95,  x: 242, y: 215 },
@@ -1316,32 +1307,28 @@ class Game {
                 dragon_boss:     { size: 350, x: 140, y: 65 }
             };
             const cfg = monsterSizes[b.enemy.id] || { size: 160, x: 220, y: 120 };
-            const tf = b.vfx
-                ? b.vfx.getEnemyTransform(now)
-                : { scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0, isWhite: false, dissolve: 0 };
+            let ex = 0, ey = 0;
+            if (b.enemyShakeUntil && now < b.enemyShakeUntil) {
+                ex = Math.round((Math.random() - 0.5) * 2 * b.enemyShakeMag);
+                ey = Math.round((Math.random() - 0.5) * b.enemyShakeMag);
+            }
 
-            // モンスター足元シャドウ (接地感・浮遊感・突進/消滅連動)
+            // モンスター足元シャドウ (接地感・浮遊感のリアル演出)
             this.ctx.save();
-            this.ctx.fillStyle = `rgba(0, 0, 0, ${(0.42 * (1 - tf.dissolve)).toFixed(3)})`;
+            this.ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
             this.ctx.beginPath();
-            const shadowX = cfg.x + cfg.size / 2 + tf.offsetX;
+            const shadowX = cfg.x + cfg.size / 2 + ex;
             const isDracky = b.enemy.id.startsWith('dracky');
             const shadowY = isDracky ? 300 : (cfg.y + cfg.size - 6);
-            const shadowRadiusX = (isDracky ? 48 : (cfg.size * 0.36)) * tf.scaleX;
+            const shadowRadiusX = isDracky ? 48 : (cfg.size * 0.36);
             const shadowRadiusY = isDracky ? 10 : (cfg.size * 0.1);
-            this.ctx.ellipse(shadowX, shadowY, Math.max(4, shadowRadiusX), shadowRadiusY, 0, 0, Math.PI * 2);
+            this.ctx.ellipse(shadowX, shadowY, shadowRadiusX, shadowRadiusY, 0, 0, Math.PI * 2);
             this.ctx.fill();
             this.ctx.restore();
 
-            gfx.drawMonster(this.ctx, b.enemy.id, cfg.x, cfg.y, cfg.size, {
-                scaleX: tf.scaleX,
-                scaleY: tf.scaleY,
-                offsetX: tf.offsetX,
-                offsetY: tf.offsetY,
-                isWhite: tf.isWhite,
-                dissolve: tf.dissolve,
-                vfx: b.vfx
-            });
+            if (!b.enemyFlash) {
+                gfx.drawMonster(this.ctx, b.enemy.id, cfg.x + ex, cfg.y + ey, cfg.size);
+            }
         }
 
         // 2. ステータスウィンドウ (左上・HP/MPカラーバー付き)
@@ -1426,10 +1413,9 @@ class Game {
             }
         }
 
-        // 5. 本気版 VFX・パーティクル・ポップアップ・フラッシュ・カットインバナー描画
-        if (b.vfx) {
-            b.vfx.renderEffects(this.ctx, now);
-            b.vfx.renderFlashAndBanner(this.ctx, this.canvas.width, this.canvas.height, now);
+        // 5. 斬撃・呪文パーティクル・ダメージ数値ポップアップ描画
+        if (typeof b.renderEffects === 'function') {
+            b.renderEffects(this.ctx, now);
         }
 
         this.ctx.restore();
@@ -1462,15 +1448,12 @@ function debugSetChapter(chapter) {
     // 戦闘中からのワープ時にも安全に戦闘状態を完全リセット
     if (g.battle) {
         g.battle.clearTimers();
-        if (typeof g.battle.clearDefeatTimers === 'function') g.battle.clearDefeatTimers();
-        g.battle.enemyDefeatPending = false;
         g.battle.active = false;
         g.battle.phase = 'START';
         g.battle.messageQueue = [];
         g.battle.currentMessage = '';
         g.battle.fullTextMessage = '';
         g.battle.currentMessageItem = null;
-        if (g.battle.vfx) g.battle.vfx.reset();
     }
     
     if (chapter === 1) {
