@@ -311,7 +311,6 @@ class HD16Renderer {
         const hh = heroIm.naturalHeight;
         const pFootX = Math.round(game.camera.x * tw + tw / 2 - camX);
         const pFootY = Math.round((game.camera.y + 1) * tw - 2 - camY);
-        const walkBounce = isMoving ? -Math.round(Math.sin((Math.abs(dx) + Math.abs(dy)) * Math.PI) * 3) : 0;
 
         drawList.push({
             sortY: (game.camera.y + 1) * tw - 2,
@@ -321,7 +320,7 @@ class HD16Renderer {
                 ctx.ellipse(pFootX, pFootY, 13, 5, 0, 0, Math.PI * 2);
                 ctx.fill();
                 ctx.save();
-                ctx.translate(pFootX, Math.round(pFootY - hh + walkBounce));
+                ctx.translate(pFootX, Math.round(pFootY - hh));
                 if (game.player.dir === 'left') {
                     ctx.scale(-1, 1);
                 }

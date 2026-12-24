@@ -1,4 +1,4 @@
-// メインゲームコントローラー & ループ (v3.0.0)
+// メインゲームコントローラー & ループ (v3.0.1)
 
 class Game {
     constructor() {
@@ -6,7 +6,7 @@ class Game {
         this.ctx = this.canvas.getContext('2d');
         this.ctx.imageSmoothingEnabled = false;
 
-        this.version = 'Ver 3.0.0';
+        this.version = 'Ver 3.0.1';
         this.SAVE_SCHEMA_VERSION = 1; // 破壊的アップデート時の安全リセット用スキーマバージョン
         this.titleMenuIndex = 0;      // タイトルメニュー (0: ぼうけんをつづける, 1: さいしょからはじめる)
         this.openedChests = [];       // 開封済み宝箱 [{ mapId, x, y }]
@@ -1103,10 +1103,9 @@ class Game {
             }
         }
 
-        // プレイヤー描画（接地シャドウ＋歩行時の軽快なバウンス）
-        const walkBounce = isMoving ? -Math.round(Math.sin((Math.abs(dx) + Math.abs(dy)) * Math.PI) * 2) : 0;
+        // プレイヤー描画（接地シャドウ付き・滑らかな水平移動）
         gfx.drawCharacterShadow(this.ctx, centerX, centerY);
-        gfx.drawCharacter(this.ctx, 'hero', this.player.dir, this.player.walkFrame, centerX, centerY + walkBounce);
+        gfx.drawCharacter(this.ctx, 'hero', this.player.dir, this.player.walkFrame, centerX, centerY);
 
         // かがり火・街灯のローカル光源グロー（複数タイルに柔らかく光を広げる）
         for (const g of glowTiles) {
@@ -1268,8 +1267,17 @@ class Game {
 
     renderBattle() {
         const b = this.battle;
+        const now = Date.now();
         this.ctx.fillStyle = '#000000';
         this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+        // 画面シェイク適用
+        this.ctx.save();
+        if (b.shakeUntil && now < b.shakeUntil) {
+            const sx = Math.round((Math.random() - 0.5) * 2 * b.shakeMag);
+            const sy = Math.round((Math.random() - 0.5) * 2 * b.shakeMag);
+            this.ctx.translate(sx, sy);
+        }
 
         // 戦闘フィールド背景描画 (マップごとの専用背景)
         const currentMapId = this.currentMap ? this.currentMap.id : 'field';
@@ -1280,7 +1288,7 @@ class Game {
             this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
         }
 
-        // 1. モンスター描画
+        // 1. モンスター描画（被弾時のヒットシェイク付き）
         if (b.enemy && b.enemyHp > 0) {
             const monsterSizes = {
                 slime:           { size: 90,  x: 245, y: 220 },
@@ -1299,12 +1307,17 @@ class Game {
                 dragon_boss:     { size: 350, x: 140, y: 65 }
             };
             const cfg = monsterSizes[b.enemy.id] || { size: 160, x: 220, y: 120 };
+            let ex = 0, ey = 0;
+            if (b.enemyShakeUntil && now < b.enemyShakeUntil) {
+                ex = Math.round((Math.random() - 0.5) * 2 * b.enemyShakeMag);
+                ey = Math.round((Math.random() - 0.5) * b.enemyShakeMag);
+            }
 
             // モンスター足元シャドウ (接地感・浮遊感のリアル演出)
             this.ctx.save();
             this.ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
             this.ctx.beginPath();
-            const shadowX = cfg.x + cfg.size / 2;
+            const shadowX = cfg.x + cfg.size / 2 + ex;
             const isDracky = b.enemy.id.startsWith('dracky');
             const shadowY = isDracky ? 300 : (cfg.y + cfg.size - 6);
             const shadowRadiusX = isDracky ? 48 : (cfg.size * 0.36);
@@ -1314,32 +1327,49 @@ class Game {
             this.ctx.restore();
 
             if (!b.enemyFlash) {
-                gfx.drawMonster(this.ctx, b.enemy.id, cfg.x, cfg.y, cfg.size);
+                gfx.drawMonster(this.ctx, b.enemy.id, cfg.x + ex, cfg.y + ey, cfg.size);
             }
         }
 
-        // 2. ステータスウィンドウ (左上)
-        gfx.drawWindow(this.ctx, 16, 16, 145, 140);
+        // 2. ステータスウィンドウ (左上・HP/MPカラーバー付き)
+        gfx.drawWindow(this.ctx, 16, 16, 152, 146);
         const herbs = this.player.items['やくそう'] || this.player.herbs || 0;
         const mpPots = this.player.items['まほうのせいすい'] || 0;
+        const hpRatio = this.player.maxHp > 0 ? Math.max(0, Math.min(1, this.player.hp / this.player.maxHp)) : 0;
+        const mpRatio = this.player.maxMp > 0 ? Math.max(0, Math.min(1, this.player.mp / this.player.maxMp)) : 0;
+        const hpColor = hpRatio <= 0.25 ? '#ef4444' : (hpRatio <= 0.5 ? '#f59e0b' : '#22c55e');
+
+        this.ctx.fillStyle = '#fff6df';
+        this.ctx.font = 'bold 13px monospace';
+        this.ctx.textAlign = 'left';
+        this.ctx.fillText(`${this.player.name}  LV${this.player.level}`, 26, 38);
 
         this.ctx.fillStyle = '#ffffff';
-        this.ctx.font = 'bold 14px monospace';
-        this.ctx.textAlign = 'left';
-        this.ctx.fillText(this.player.name, 28, 40);
-        this.ctx.fillText(`LV : ${this.player.level}`, 28, 62);
-        this.ctx.fillText(`HP : ${this.player.hp}/${this.player.maxHp}`, 28, 84);
-        this.ctx.fillText(`MP : ${this.player.mp}/${this.player.maxMp}`, 28, 106);
-        this.ctx.fillText(`草:${herbs} 水:${mpPots}`, 28, 128);
-        this.ctx.fillText(`G  : ${this.player.gold} G`, 28, 146);
+        this.ctx.fillText(`HP : ${this.player.hp}/${this.player.maxHp}`, 26, 59);
+        this.ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+        this.ctx.fillRect(26, 64, 130, 5);
+        this.ctx.fillStyle = hpColor;
+        this.ctx.fillRect(26, 64, Math.round(130 * hpRatio), 5);
+
+        this.ctx.fillStyle = '#ffffff';
+        this.ctx.fillText(`MP : ${this.player.mp}/${this.player.maxMp}`, 26, 86);
+        this.ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+        this.ctx.fillRect(26, 91, 130, 5);
+        this.ctx.fillStyle = '#38bdf8';
+        this.ctx.fillRect(26, 91, Math.round(130 * mpRatio), 5);
+
+        this.ctx.fillStyle = '#e2e8f0';
+        this.ctx.fillText(`草:${herbs} 水:${mpPots}`, 26, 118);
+        this.ctx.fillStyle = '#ffd166';
+        this.ctx.fillText(`G  : ${this.player.gold} G`, 26, 140);
 
         // 3. コマンドウィンドウ (左側・縦一列配置)
-        gfx.drawWindow(this.ctx, 16, 165, 130, 145);
+        gfx.drawWindow(this.ctx, 16, 170, 130, 145);
         const commands = [
-            { label: 'たたかう', x: 42, y: 195 },
-            { label: 'にげる',   x: 42, y: 227 },
-            { label: 'じゅもん', x: 42, y: 259 },
-            { label: 'どうぐ',   x: 42, y: 291 }
+            { label: 'たたかう', x: 42, y: 200 },
+            { label: 'にげる',   x: 42, y: 232 },
+            { label: 'じゅもん', x: 42, y: 264 },
+            { label: 'どうぐ',   x: 42, y: 296 }
         ];
 
         this.ctx.fillStyle = '#ffffff';
@@ -1350,21 +1380,23 @@ class Game {
 
         if (b.phase === 'COMMAND') {
             const cur = commands[b.menuIndex];
+            this.ctx.fillStyle = '#ffd166';
             this.ctx.fillText('▶', cur.x - 16, cur.y);
         }
 
         // 呪文選択ウィンドウ
         if (b.phase === 'SPELL_SELECT') {
-            gfx.drawWindow(this.ctx, 155, 165, 150, 145);
+            gfx.drawWindow(this.ctx, 155, 170, 150, 145);
             this.ctx.font = 'bold 14px monospace';
             this.player.spells.forEach((sp, idx) => {
                 this.ctx.fillStyle = '#ffffff';
-                this.ctx.fillText(sp, 185, 195 + idx * 24);
+                this.ctx.fillText(sp, 185, 200 + idx * 24);
             });
-            this.ctx.fillText('▶', 170, 195 + b.spellIndex * 24);
+            this.ctx.fillStyle = '#ffd166';
+            this.ctx.fillText('▶', 170, 200 + b.spellIndex * 24);
         }
 
-        // メッセージウィンドウ (下部)
+        // 4. メッセージウィンドウ (下部)
         const msgH = 130;
         const msgY = this.canvas.height - msgH - 16;
         gfx.drawWindow(this.ctx, 16, msgY, this.canvas.width - 32, msgH);
@@ -1374,12 +1406,19 @@ class Game {
         this.ctx.fillText(b.currentMessage, 32, msgY + 38);
 
         if (b.currentMessage && b.phase !== 'COMMAND' && b.phase !== 'SPELL_SELECT') {
-            const blink = Math.floor(Date.now() / 300) % 2 === 0;
+            const blink = Math.floor(now / 300) % 2 === 0;
             if (blink) {
                 this.ctx.fillStyle = '#00ffcc';
                 this.ctx.fillText('▼', this.canvas.width - 40, msgY + msgH - 18);
             }
         }
+
+        // 5. 斬撃・呪文パーティクル・ダメージ数値ポップアップ描画
+        if (typeof b.renderEffects === 'function') {
+            b.renderEffects(this.ctx, now);
+        }
+
+        this.ctx.restore();
     }
 
     gameLoop(timestamp) {
