@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dora-pwa-v3.0.2';
+const CACHE_NAME = 'dora-pwa-v3.0.3';
 
 // 初回インストール時に優先キャッシュする軽量コア資産
 const CORE_ASSETS = [

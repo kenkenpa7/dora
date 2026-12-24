@@ -126,54 +126,115 @@ class BattleVFX {
         return { main: cur, branches };
     }
 
-    triggerEnemyHit(damage, isCrit = false) {
+    triggerEnemyHit(damage, isCrit = false, isLethal = false) {
         const now = Date.now();
-        this.enemy.hitFlashUntil = now + (isCrit ? 200 : 130);
-        this.enemy.hitStopUntil = now + (isCrit ? 85 : 45);
-        this.enemy.shakeUntil = now + (isCrit ? 420 : 280);
-        this.enemy.shakeMag = isCrit ? 14 : 9;
-        this.enemy.squash = isCrit ? 1.0 : 0.65;
-        if (isCrit) {
-            this.shakeUntil = now + 380;
-            this.shakeMag = 10;
-            this.flashAlpha = 0.68;
-            this.flashColor = '255, 244, 190';
+        this.enemy.hitFlashUntil = now + (isLethal ? (isCrit ? 290 : 210) : (isCrit ? 200 : 130));
+        this.enemy.hitStopUntil = now + (isLethal ? (isCrit ? 165 : 120) : (isCrit ? 85 : 45));
+        this.enemy.shakeUntil = now + (isLethal ? 480 : (isCrit ? 420 : 280));
+        this.enemy.shakeMag = isLethal ? (isCrit ? 16 : 12) : (isCrit ? 14 : 9);
+        this.enemy.squash = isLethal ? 1.15 : (isCrit ? 1.0 : 0.65);
+        if (isCrit || isLethal) {
+            this.shakeUntil = now + (isCrit ? 400 : 260);
+            this.shakeMag = isCrit ? (isLethal ? 13 : 10) : 7;
+            this.flashAlpha = isCrit ? 0.72 : 0.44;
+            this.flashColor = isCrit ? '255, 244, 190' : '255, 255, 255';
         }
         if (damage !== undefined && damage !== null) {
             this.spawnPopup(damage, 'enemy', isCrit ? 'crit' : 'normal');
         }
     }
 
-    // 1. 通常斬撃 / 会心の一撃
-    playSlash(isCritical, damage) {
+    // 0. 攻撃の「タメ」（通常：刃の閃き / 会心：暗転＋集中線＋黄金の閃光）
+    playAttackWindup(isCritical = false) {
+        const now = Date.now();
+        const cx = 300;
+        const cy = 215;
+        if (!isCritical) {
+            this.effects.push({ type: 'starFlare', x: cx - 56, y: cy - 42, size: 42, color: '#bae6fd', start: now, duration: 220 });
+            this.spawnParticles(cx - 56, cy - 42, 8, { colors: ['#ffffff', '#7dd3fc'], speedMin: 1.0, speedVar: 2.5, sizeMin: 1.5, sizeVar: 2, shape: 'star', durMin: 180, durVar: 120 });
+            return;
+        }
+        // 会心の一撃：予告タメ（暗転＋集中線＋バナー＋黄金閃光）
+        this.showBanner('💥 かいしんの いちげき！！', '#fde047');
+        this.dimColor = '8, 6, 20';
+        this.dimAlpha = 0.68;
+        this.flashAlpha = 0.32;
+        this.flashColor = '255, 240, 150';
+        this.effects.push({ type: 'speedlines', x: cx, y: cy, color: '255, 232, 130', start: now, duration: 560 });
+        this.effects.push({ type: 'starFlare', x: cx, y: cy - 12, size: 96, color: '#fde047', start: now, duration: 420 });
+        this.spawnParticles(cx, cy, 20, { colors: ['#ffffff', '#fef08a', '#f59e0b'], spreadX: 90, spreadY: 90, speedMin: 0.6, speedVar: 2.2, gravity: 0, sizeMin: 2, sizeVar: 3, shape: 'star', durMin: 360, durVar: 180 });
+    }
+
+    // 1. 通常斬撃 / 会心の一撃（着弾・解放フェーズ）
+    playSlash(isCritical, damage, isLethal = false) {
         const now = Date.now();
         const cx = 300;
         const cy = 215;
 
         if (!isCritical) {
-            this.effects.push({ type: 'crescent', x: cx, y: cy, angle: -0.62, radius: 96, colorOuter: '#38bdf8', colorInner: '#ffffff', start: now, duration: 320 });
-            this.effects.push({ type: 'shockRing', x: cx, y: cy, maxR: 92, color: '147, 197, 253', start: now + 30, duration: 340 });
-            this.spawnParticles(cx, cy, 24, { colors: ['#ffffff', '#7dd3fc', '#38bdf8'], speedMin: 3, speedVar: 6.5, sizeMin: 2, sizeVar: 3.5, shape: 'spark' });
-            this.triggerEnemyHit(damage, false);
+            this.effects.push({ type: 'crescent', x: cx, y: cy, angle: -0.62, radius: isLethal ? 112 : 96, colorOuter: '#38bdf8', colorInner: '#ffffff', start: now, duration: 340 });
+            this.effects.push({ type: 'shockRing', x: cx, y: cy, maxR: isLethal ? 118 : 92, color: '147, 197, 253', start: now + 25, duration: 360 });
+            if (isLethal) {
+                this.effects.push({ type: 'starFlare', x: cx, y: cy, size: 95, color: '#e0f2fe', start: now + 20, duration: 320 });
+            }
+            this.spawnParticles(cx, cy, isLethal ? 34 : 24, { colors: ['#ffffff', '#7dd3fc', '#38bdf8'], speedMin: 3, speedVar: 6.8, sizeMin: 2, sizeVar: 3.8, shape: 'spark' });
+            this.triggerEnemyHit(damage, false, isLethal);
             return;
         }
 
-        // 会心の一撃：暗転＋集中線＋黄金クロス三日月＋二重衝撃波
-        this.showBanner('💥 かいしんの いちげき！！', '#fde047');
+        // 会心の一撃・解放：黄金クロス三日月＋スターフレア＋二重衝撃波
         this.dimColor = '10, 8, 22';
-        this.dimAlpha = 0.60;
-        this.effects.push({ type: 'speedlines', x: cx, y: cy, color: '255, 232, 130', start: now, duration: 460 });
-        this.effects.push({ type: 'crescent', x: cx, y: cy, angle: -0.68, radius: 122, colorOuter: '#f59e0b', colorInner: '#fffbeb', start: now + 60, duration: 380 });
-        this.effects.push({ type: 'crescent', x: cx, y: cy, angle: 0.72, radius: 118, colorOuter: '#fde047', colorInner: '#ffffff', start: now + 120, duration: 380 });
-        this.effects.push({ type: 'starFlare', x: cx, y: cy, size: 125, color: '#fde047', start: now + 80, duration: 380 });
-        this.effects.push({ type: 'shockRing', x: cx, y: cy, maxR: 138, color: '253, 224, 71', start: now + 70, duration: 440 });
-        this.effects.push({ type: 'shockRing', x: cx, y: cy, maxR: 105, color: '255, 255, 255', start: now + 130, duration: 380 });
-        this.spawnParticles(cx, cy, 44, { colors: ['#ffffff', '#fef08a', '#f59e0b', '#fb923c'], speedMin: 3.5, speedVar: 8.5, sizeMin: 2.5, sizeVar: 4.5, shape: 'spark', delayMax: 80 });
-        this.triggerEnemyHit(damage, true);
+        this.dimAlpha = Math.max(this.dimAlpha, 0.62);
+        this.effects.push({ type: 'speedlines', x: cx, y: cy, color: '255, 232, 130', start: now, duration: 420 });
+        this.effects.push({ type: 'crescent', x: cx, y: cy, angle: -0.68, radius: 126, colorOuter: '#f59e0b', colorInner: '#fffbeb', start: now, duration: 380 });
+        this.effects.push({ type: 'crescent', x: cx, y: cy, angle: 0.72, radius: 122, colorOuter: '#fde047', colorInner: '#ffffff', start: now + 70, duration: 380 });
+        this.effects.push({ type: 'starFlare', x: cx, y: cy, size: 132, color: '#fde047', start: now + 40, duration: 400 });
+        this.effects.push({ type: 'shockRing', x: cx, y: cy, maxR: 144, color: '253, 224, 71', start: now + 30, duration: 440 });
+        this.effects.push({ type: 'shockRing', x: cx, y: cy, maxR: 108, color: '255, 255, 255', start: now + 90, duration: 380 });
+        this.spawnParticles(cx, cy, 48, { colors: ['#ffffff', '#fef08a', '#f59e0b', '#fb923c'], speedMin: 3.5, speedVar: 8.8, sizeMin: 2.5, sizeVar: 4.5, shape: 'spark', delayMax: 70 });
+        this.triggerEnemyHit(damage, true, isLethal);
     }
 
-    // 2. 呪文エフェクト（ギラ・ベギラマ・ギガデイン・ホイミ/ベホイミ/ベホマ）
-    playSpell(spellName, target = 'enemy', value = null) {
+    // 1.5 呪文詠唱の「タメ」演出（暗雲・魔法陣展開・チャージ粒子）
+    playSpellCharge(spellName, target = 'enemy') {
+        const now = Date.now();
+        const name = spellName || '';
+        const cx = target === 'enemy' ? 300 : 95;
+        const cy = target === 'enemy' ? 215 : 130;
+
+        if (name.includes('デイン')) {
+            this.showBanner(`⚡ ${name}！！`, '#7dd3fc');
+            this.dimColor = '6, 12, 34';
+            this.dimAlpha = 0.80;
+            this.effects.push({ type: 'magicCircle', x: cx, y: cy + 72, rx: 102, ry: 26, color: '#7dd3fc', start: now, duration: 720 });
+            this.spawnParticles(cx, cy + 40, 26, { colors: ['#ffffff', '#7dd3fc', '#fef08a'], spreadX: 110, spreadY: 60, speedMin: 0.8, speedVar: 2.6, vyBias: -2.4, gravity: -0.02, sizeMin: 2, sizeVar: 3.5, shape: 'spark', durMin: 420, durVar: 220 });
+        } else if (name.includes('ベギラマ')) {
+            this.showBanner(`🌋 ${name}！！`, '#ef4444');
+            this.dimColor = '42, 8, 4';
+            this.dimAlpha = 0.64;
+            this.effects.push({ type: 'magicCircle', x: cx, y: cy + 72, rx: 108, ry: 28, color: '#fb923c', start: now, duration: 780 });
+            this.spawnParticles(cx, cy + 55, 28, { colors: ['#fef08a', '#fb923c', '#ef4444'], spreadX: 105, spreadY: 35, speedMin: 0.6, speedVar: 2.2, vyBias: -2.6, gravity: -0.04, sizeMin: 2.5, sizeVar: 4.5, shape: 'glow', durMin: 420, durVar: 200 });
+        } else if (name.includes('ギラ') || name.includes('メラ')) {
+            this.showBanner(`🔥 ${name}！`, '#fb923c');
+            this.dimColor = '30, 10, 6';
+            this.dimAlpha = 0.34;
+            const sx = target === 'enemy' ? 95 : 300;
+            const sy = target === 'enemy' ? 320 : 215;
+            this.effects.push({ type: 'starFlare', x: sx, y: sy, size: 54, color: '#fb923c', start: now, duration: 420 });
+            this.spawnParticles(sx, sy, 18, { colors: ['#fef08a', '#fb923c', '#ef4444'], spreadX: 40, spreadY: 40, speedMin: 0.8, speedVar: 2.4, gravity: -0.02, sizeMin: 2.5, sizeVar: 4, shape: 'glow', durMin: 340, durVar: 180 });
+        } else {
+            const hx = target === 'enemy' ? 300 : 95;
+            const hy = target === 'enemy' ? 280 : 152;
+            if (name) this.showBanner(`✨ ${name}！`, '#4ade80');
+            this.dimColor = '6, 28, 22';
+            this.dimAlpha = 0.30;
+            this.effects.push({ type: 'magicCircle', x: hx, y: hy, rx: target === 'enemy' ? 92 : 66, ry: target === 'enemy' ? 24 : 18, color: '#4ade80', start: now, duration: 720 });
+            this.spawnParticles(hx, hy - 10, 18, { colors: ['#4ade80', '#bbf7d0', '#fef08a'], spreadX: 80, spreadY: 35, speedMin: 0.5, speedVar: 1.5, vyBias: -2.0, gravity: -0.02, sizeMin: 2, sizeVar: 3.5, shape: 'star', durMin: 420, durVar: 180 });
+        }
+    }
+
+    // 2. 呪文エフェクト解放（ギラ・ベギラマ・ギガデイン・ホイミ/ベホイミ/ベホマ）
+    playSpell(spellName, target = 'enemy', value = null, isLethal = false) {
         const now = Date.now();
         const cx = target === 'enemy' ? 300 : 165;
         const cy = target === 'enemy' ? 215 : 220;
@@ -181,43 +242,39 @@ class BattleVFX {
 
         if (name.includes('デイン')) {
             // ギガデイン：暗雲＋3連フラクタル分岐落雷＋地面帯電
-            this.showBanner(`⚡ ${name}！！`, '#7dd3fc');
             this.dimColor = '6, 12, 34';
-            this.dimAlpha = 0.76;
-            [0, 120, 240].forEach((delay, idx) => {
+            this.dimAlpha = Math.max(this.dimAlpha, 0.76);
+            [0, 110, 220].forEach((delay, idx) => {
                 setTimeout(() => {
                     const t2 = Date.now();
                     const ox = (idx - 1) * 34;
                     const bolt = this.buildLightningBolt(cx + ox * 1.3, 0, cx + ox, cy + 62, 50, 4);
                     this.effects.push({ type: 'lightning', bolt, x: cx + ox, y: cy + 62, start: t2, duration: 300 });
                     this.effects.push({ type: 'shockRing', x: cx + ox, y: cy + 62, maxR: 120, color: '125, 211, 252', start: t2, duration: 340 });
-                    this.flashAlpha = idx === 2 ? 0.76 : 0.42;
+                    this.flashAlpha = idx === 2 ? 0.78 : 0.42;
                     this.flashColor = '210, 240, 255';
                     this.shakeUntil = t2 + 280;
                     this.shakeMag = idx === 2 ? 12 : 7;
                     this.spawnParticles(cx + ox, cy + 30, 22, { colors: ['#ffffff', '#fef08a', '#38bdf8', '#bae6fd'], speedMin: 3, speedVar: 7.0, gravity: 0.04, sizeMin: 2, sizeVar: 3.5, shape: 'spark' });
-                    if (idx === 2) this.triggerEnemyHit(value, true);
+                    if (idx === 2) this.triggerEnemyHit(value, true, isLethal);
                 }, delay);
             });
         } else if (name.includes('ベギラマ')) {
             // ベギラマ：炎の魔法陣＋3重螺旋の大炎上
-            this.showBanner(`🌋 ${name}！！`, '#ef4444');
             this.dimColor = '42, 8, 4';
-            this.dimAlpha = 0.62;
-            this.effects.push({ type: 'magicCircle', x: cx, y: cy + 72, rx: 108, ry: 28, color: '#fb923c', start: now, duration: 860 });
-            this.effects.push({ type: 'fireVortex', x: cx, y: cy + 70, start: now + 90, duration: 720 });
+            this.dimAlpha = Math.max(this.dimAlpha, 0.62);
+            this.effects.push({ type: 'fireVortex', x: cx, y: cy + 70, start: now, duration: 720 });
             this.shakeUntil = now + 520;
             this.shakeMag = 9;
-            this.flashAlpha = 0.42;
+            this.flashAlpha = 0.44;
             this.flashColor = '255, 110, 40';
-            this.spawnParticles(cx, cy + 35, 58, { colors: ['#fef08a', '#fb923c', '#ef4444', '#ffedd5'], spreadX: 110, spreadY: 55, speedMin: 1.5, speedVar: 5, vyBias: -4.0, gravity: -0.06, sizeMin: 3, sizeVar: 5.5, shape: 'glow', delayMax: 220 });
-            if (target === 'enemy') this.triggerEnemyHit(value, true);
+            this.spawnParticles(cx, cy + 35, 58, { colors: ['#fef08a', '#fb923c', '#ef4444', '#ffedd5'], spreadX: 110, spreadY: 55, speedMin: 1.5, speedVar: 5, vyBias: -4.0, gravity: -0.06, sizeMin: 3, sizeVar: 5.5, shape: 'glow', delayMax: 200 });
+            if (target === 'enemy') this.triggerEnemyHit(value, true, isLethal);
             else if (value !== null) this.spawnPopup(value, 'player', 'damage');
         } else if (name.includes('ギラ') || name.includes('メラ')) {
             // ギラ：閃熱火球＋火柱炸裂
-            this.showBanner(`🔥 ${name}！`, '#fb923c');
             if (target === 'enemy') {
-                this.effects.push({ type: 'fireball', sx: 95, sy: 340, ex: cx, ey: cy, start: now, duration: 190 });
+                this.effects.push({ type: 'fireball', sx: 95, sy: 340, ex: cx, ey: cy, start: now, duration: 170 });
                 setTimeout(() => {
                     const t2 = Date.now();
                     this.shakeUntil = t2 + 240;
@@ -227,46 +284,57 @@ class BattleVFX {
                     this.effects.push({ type: 'firePillar', x: cx, y: cy + 55, w: 86, h: 190, start: t2, duration: 500 });
                     this.effects.push({ type: 'shockRing', x: cx, y: cy + 20, maxR: 98, color: '251, 146, 60', start: t2, duration: 360 });
                     this.spawnParticles(cx, cy + 10, 34, { colors: ['#fef08a', '#fb923c', '#ef4444', '#ffffff'], speedMin: 2, speedVar: 5.8, vyBias: -2.4, gravity: -0.04, sizeMin: 3, sizeVar: 5, shape: 'glow' });
-                    this.triggerEnemyHit(value, false);
-                }, 170);
+                    this.triggerEnemyHit(value, false, isLethal);
+                }, 150);
             } else {
                 this.effects.push({ type: 'firePillar', x: 96, y: 155, w: 74, h: 145, start: now, duration: 480 });
                 this.spawnParticles(96, 110, 26, { colors: ['#fef08a', '#fb923c', '#ef4444'], speedMin: 1.5, speedVar: 4.5, vyBias: -2.0, gravity: -0.04, sizeMin: 2.5, sizeVar: 4.5, shape: 'glow' });
                 if (value !== null) this.spawnPopup(value, 'player', 'damage');
             }
         } else {
-            // ホイミ・ベホイミ・ベホマ・アイテム回復：回転魔法陣＋光の柱＋螺旋光粒
+            // ホイミ・ベホイミ・ベホマ・アイテム回復：光の柱＋螺旋光粒
             const hx = target === 'enemy' ? 300 : 95;
             const hy = target === 'enemy' ? 280 : 152;
-            if (name) this.showBanner(`✨ ${name}！`, '#4ade80');
+            if (name && !this.banner) this.showBanner(`✨ ${name}！`, '#4ade80');
             this.dimColor = '6, 28, 22';
-            this.dimAlpha = 0.28;
-            this.effects.push({ type: 'magicCircle', x: hx, y: hy, rx: target === 'enemy' ? 92 : 66, ry: target === 'enemy' ? 24 : 18, color: '#4ade80', start: now, duration: 860 });
-            this.effects.push({ type: 'healBeam', x: hx, y: hy, w: target === 'enemy' ? 120 : 92, h: target === 'enemy' ? 230 : 155, start: now + 40, duration: 760 });
-            this.spawnParticles(hx, hy - 15, 36, { colors: ['#4ade80', '#bbf7d0', '#fef08a', '#ffffff'], spreadX: 96, spreadY: 45, speedMin: 0.6, speedVar: 1.8, vyBias: -3.0, gravity: -0.02, sizeMin: 2.5, sizeVar: 4, shape: 'star', delayMax: 280 });
+            this.dimAlpha = Math.max(this.dimAlpha, 0.28);
+            this.effects.push({ type: 'magicCircle', x: hx, y: hy, rx: target === 'enemy' ? 92 : 66, ry: target === 'enemy' ? 24 : 18, color: '#4ade80', start: now, duration: 820 });
+            this.effects.push({ type: 'healBeam', x: hx, y: hy, w: target === 'enemy' ? 120 : 92, h: target === 'enemy' ? 230 : 155, start: now + 20, duration: 760 });
+            this.spawnParticles(hx, hy - 15, 36, { colors: ['#4ade80', '#bbf7d0', '#fef08a', '#ffffff'], spreadX: 96, spreadY: 45, speedMin: 0.6, speedVar: 1.8, vyBias: -3.0, gravity: -0.02, sizeMin: 2.5, sizeVar: 4, shape: 'star', delayMax: 240 });
             if (value !== null) this.spawnPopup(value, target, 'heal');
         }
     }
 
-    // 3. 敵の突進＋火炎ブレス／通常攻撃
-    playEnemyLunge(damage, isBreath = false, label = '') {
+    // 3a. 敵の予備動作（「引き」のタメ・ブレス吸い込み）
+    playEnemyWindup(isBreath = false, label = '') {
         const now = Date.now();
-        this.enemy.lungeAnim = { start: now, duration: 600 };
+        this.enemy.lungeAnim = { mode: 'windup', start: now, duration: isBreath ? 520 : 380 };
         if (label) this.showBanner(label, isBreath ? '#f43f5e' : '#fca5a5');
+        if (isBreath) {
+            this.dimColor = '48, 6, 8';
+            this.dimAlpha = 0.44;
+            this.spawnParticles(300, 215, 22, { colors: ['#fef08a', '#fb923c', '#ef4444'], spreadX: 80, spreadY: 60, speedMin: 0.5, speedVar: 2.0, gravity: -0.02, sizeMin: 2.5, sizeVar: 4.5, shape: 'glow', durMin: 360, durVar: 180 });
+        }
+    }
+
+    // 3b. 敵の突進・衝突（解放フェーズ）
+    playEnemyStrike(damage, isBreath = false) {
+        const now = Date.now();
+        this.enemy.lungeAnim = { mode: 'strike', start: now, duration: 440 };
 
         if (isBreath) {
             this.dimColor = '48, 6, 8';
-            this.dimAlpha = 0.52;
+            this.dimAlpha = 0.56;
             this.shakeUntil = now + 480;
             this.shakeMag = 10;
-            this.flashAlpha = 0.50;
+            this.flashAlpha = 0.54;
             this.flashColor = '255, 65, 35';
-            this.effects.push({ type: 'breathWave', sx: 300, sy: 215, start: now + 80, duration: 560 });
-            this.spawnParticles(300, 220, 52, { colors: ['#fef08a', '#fb923c', '#ef4444', '#dc2626'], angleBase: Math.PI / 2, angleSpread: 1.5, speedMin: 3.2, speedVar: 7.2, gravity: 0.05, sizeMin: 4, sizeVar: 7.5, shape: 'glow', delayMax: 180 });
+            this.effects.push({ type: 'breathWave', sx: 300, sy: 215, start: now, duration: 560 });
+            this.spawnParticles(300, 220, 52, { colors: ['#fef08a', '#fb923c', '#ef4444', '#dc2626'], angleBase: Math.PI / 2, angleSpread: 1.5, speedMin: 3.2, speedVar: 7.2, gravity: 0.05, sizeMin: 4, sizeVar: 7.5, shape: 'glow', delayMax: 160 });
         } else {
-            this.shakeUntil = now + 260;
-            this.shakeMag = damage >= 20 ? 10 : 6;
-            this.flashAlpha = 0.40;
+            this.shakeUntil = now + 280;
+            this.shakeMag = damage >= 20 ? 10 : 7;
+            this.flashAlpha = 0.44;
             this.flashColor = '255, 34, 34';
         }
         if (damage !== undefined && damage !== null) {
@@ -274,15 +342,21 @@ class BattleVFX {
         }
     }
 
+    // 単体呼び出し互換（引き→突進を一括実行）
+    playEnemyLunge(damage, isBreath = false, label = '') {
+        this.playEnemyWindup(isBreath, label);
+        this.playEnemyStrike(damage, isBreath);
+    }
+
     // 4. 敵撃破の白光分解消滅
     playDefeat(enemyName) {
         const now = Date.now();
         this.enemy.dissolveStart = now;
         this.enemy.dissolve = 0.001;
-        this.flashAlpha = 0.50;
+        this.flashAlpha = 0.58;
         this.flashColor = '255, 255, 255';
         if (enemyName) this.showBanner(`✨ ${enemyName}を たおした！`, '#c084fc');
-        this.spawnParticles(300, 210, 56, { colors: ['#ffffff', '#e9d5ff', '#a855f7', '#fde047'], spreadX: 120, spreadY: 120, speedMin: 0.8, speedVar: 3.2, vyBias: -2.0, gravity: -0.03, sizeMin: 2, sizeVar: 4, shape: 'star', delayMax: 360 });
+        this.spawnParticles(300, 210, 62, { colors: ['#ffffff', '#e9d5ff', '#a855f7', '#fde047'], spreadX: 120, spreadY: 120, speedMin: 0.8, speedVar: 3.4, vyBias: -2.2, gravity: -0.03, sizeMin: 2, sizeVar: 4.2, shape: 'star', delayMax: 420 });
     }
 
     getScreenShake(now) {
@@ -296,27 +370,48 @@ class BattleVFX {
     getEnemyTransform(now) {
         const e = this.enemy;
         if (e.dissolve > 0) {
-            e.dissolve = Math.min(1, (now - e.dissolveStart) / 880);
+            e.dissolve = Math.min(1, (now - e.dissolveStart) / 920);
         }
 
         let lungeScale = 0;
         let lungeY = 0;
         if (e.lungeAnim) {
             const p = (now - e.lungeAnim.start) / e.lungeAnim.duration;
-            if (p >= 1) {
-                e.lungeAnim = null;
-            } else if (p < 0.28) {
-                const k = p / 0.28;
-                lungeScale = -0.09 * Math.sin(k * Math.PI * 0.5);
-                lungeY = -9 * k;
-            } else if (p < 0.64) {
-                const k = (p - 0.28) / 0.36;
-                lungeScale = -0.09 + 0.38 * Math.sin(k * Math.PI * 0.5);
-                lungeY = -9 + 34 * k;
+            if (e.lungeAnim.mode === 'windup') {
+                // 後ろにグッと引いて緊張を溜める
+                const k = Math.min(1, p);
+                lungeScale = -0.11 * Math.sin(k * Math.PI * 0.5);
+                lungeY = -12 * Math.sin(k * Math.PI * 0.5);
+                if (p >= 1.4) e.lungeAnim = null;
+            } else if (e.lungeAnim.mode === 'strike') {
+                // 手前へドスンと突進してから戻る
+                if (p >= 1) {
+                    e.lungeAnim = null;
+                } else if (p < 0.35) {
+                    const k = p / 0.35;
+                    lungeScale = -0.08 + 0.40 * Math.sin(k * Math.PI * 0.5);
+                    lungeY = -10 + 42 * Math.sin(k * Math.PI * 0.5);
+                } else {
+                    const k = (p - 0.35) / 0.65;
+                    lungeScale = 0.32 * (1 - k);
+                    lungeY = 32 * (1 - k);
+                }
             } else {
-                const k = (p - 0.64) / 0.36;
-                lungeScale = 0.29 * (1 - k);
-                lungeY = 25 * (1 - k);
+                if (p >= 1) {
+                    e.lungeAnim = null;
+                } else if (p < 0.28) {
+                    const k = p / 0.28;
+                    lungeScale = -0.09 * Math.sin(k * Math.PI * 0.5);
+                    lungeY = -9 * k;
+                } else if (p < 0.64) {
+                    const k = (p - 0.28) / 0.36;
+                    lungeScale = -0.09 + 0.38 * Math.sin(k * Math.PI * 0.5);
+                    lungeY = -9 + 34 * k;
+                } else {
+                    const k = (p - 0.64) / 0.36;
+                    lungeScale = 0.29 * (1 - k);
+                    lungeY = 25 * (1 - k);
+                }
             }
         }
 
@@ -329,7 +424,7 @@ class BattleVFX {
         let sx = 0, sy = 0;
         if (now < e.shakeUntil) {
             sx = Math.round((Math.random() - 0.5) * 2 * e.shakeMag);
-            sy = Math.round((Math.random() - 0.5) * e.shakeMag);
+            sy = Math.round((Math.random() - 0.5) * 2 * e.shakeMag);
         }
 
         return {

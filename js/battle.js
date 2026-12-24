@@ -21,6 +21,8 @@ class BattleSystem {
 
         this.flashScreen = false;
         this.flashColor = '#ffffff';
+        this.enemyDefeatPending = false;
+        this.defeatTimers = [];
 
         // 本気版 戦闘ビジュアルエフェクト＆モンスターモーションエンジン
         this.vfx = (typeof BattleVFX !== 'undefined') ? new BattleVFX() : null;
@@ -28,10 +30,12 @@ class BattleSystem {
 
     startBattle(enemyId) {
         this.clearTimers();
+        this.clearDefeatTimers();
         const enemyData = ENEMIES[enemyId];
         this.enemy = { ...enemyData };
         this.enemyMaxHp = this.enemy.maxHp;
         this.enemyHp = this.enemy.maxHp;
+        this.enemyDefeatPending = false;
         this.active = true;
         this.phase = 'START';
         this.menuIndex = 0;
@@ -58,6 +62,13 @@ class BattleSystem {
             },
             duration: 1000
         });
+    }
+
+    clearDefeatTimers() {
+        if (this.defeatTimers && this.defeatTimers.length > 0) {
+            this.defeatTimers.forEach(id => clearTimeout(id));
+            this.defeatTimers = [];
+        }
     }
 
     clearTimers() {
@@ -210,33 +221,42 @@ class BattleSystem {
             damage = Math.max(1, Math.floor(base + (Math.random() * variance * 2 - variance)));
         }
 
-        this.queueMessage(`ゆうしゃの こうげき！`, { duration: 700 });
+        const isLethal = (this.enemyHp - damage) <= 0;
+
+        this.queueMessage(`ゆうしゃの こうげき！`, {
+            onStart: () => {
+                audio.playSwing();
+                if (!isCritical && this.vfx) this.vfx.playAttackWindup(false);
+            },
+            duration: isCritical ? 380 : 440
+        });
         if (isCritical) {
-            this.queueMessage(`かいしんの いちげき！！`, { duration: 800 });
+            this.queueMessage(`かいしんの いちげき！！`, {
+                onStart: () => {
+                    audio.playCritCharge();
+                    if (this.vfx) this.vfx.playAttackWindup(true);
+                },
+                duration: 540
+            });
         }
 
         this.queueMessage(`${this.enemy.name}に ${damage}の ダメージ！`, {
             onStart: () => {
-                audio.playHit();
-                if (this.vfx) this.vfx.playSlash(isCritical, damage);
+                audio.playHit(isCritical);
+                if (this.vfx) this.vfx.playSlash(isCritical, damage, isLethal);
                 this.enemyHp = Math.max(0, this.enemyHp - damage);
-                if (this.enemyHp <= 0 && this.vfx) {
-                    const defeatedName = this.enemy.name;
-                    setTimeout(() => {
-                        if (this.active && this.enemyHp <= 0 && this.vfx && this.vfx.enemy.dissolve === 0) {
-                            this.vfx.playDefeat(defeatedName);
-                        }
-                    }, isCritical ? 320 : 240);
+                if (this.enemyHp <= 0) {
+                    this.enemyDefeatPending = true;
                 }
             },
             onEnd: () => {
                 if (this.enemyHp <= 0) {
-                    this.handleVictory();
+                    this.triggerDefeatSequence();
                 } else {
                     this.startEnemyTurn();
                 }
             },
-            duration: 900
+            duration: isLethal ? (isCritical ? 980 : 880) : (isCritical ? 920 : 840)
         });
     }
 
@@ -244,11 +264,16 @@ class BattleSystem {
     executePlayerSpell(spell) {
         this.phase = 'PLAYER_ACT';
         this.game.player.mp -= spell.mp;
-        audio.playMagic();
 
         if (spell.type === 'heal') {
             const healAmount = spell.power >= 900 ? this.game.player.maxHp : (spell.power + Math.floor(Math.random() * 8));
-            this.queueMessage(spell.msg, { duration: 800 });
+            this.queueMessage(spell.msg, {
+                onStart: () => {
+                    audio.playMagic();
+                    if (this.vfx) this.vfx.playSpellCharge(spell.name, 'player');
+                },
+                duration: 540
+            });
             this.queueMessage(`HPが ${healAmount} かいふくした！`, {
                 onStart: () => {
                     audio.playHeal();
@@ -258,34 +283,36 @@ class BattleSystem {
                 onEnd: () => {
                     this.startEnemyTurn();
                 },
-                duration: 900
+                duration: 860
             });
         } else if (spell.type === 'attack') {
             const damage = spell.power + Math.floor(Math.random() * 10);
-            this.queueMessage(spell.msg, { duration: 800 });
+            const isLethal = (this.enemyHp - damage) <= 0;
+            const isThunder = !!(spell.name && spell.name.includes('デイン'));
+            this.queueMessage(spell.msg, {
+                onStart: () => {
+                    audio.playMagic();
+                    if (this.vfx) this.vfx.playSpellCharge(spell.name, 'enemy');
+                },
+                duration: isThunder ? 680 : 580
+            });
             this.queueMessage(`${this.enemy.name}に ${damage}の ダメージ！`, {
                 onStart: () => {
-                    audio.playHit();
-                    if (this.vfx) this.vfx.playSpell(spell.name, 'enemy', damage);
+                    audio.playSpellImpact(isThunder ? 'thunder' : 'fire');
+                    if (this.vfx) this.vfx.playSpell(spell.name, 'enemy', damage, isLethal);
                     this.enemyHp = Math.max(0, this.enemyHp - damage);
-                    if (this.enemyHp <= 0 && this.vfx) {
-                        const defeatedName = this.enemy.name;
-                        const delay = (spell.name && spell.name.includes('デイン')) ? 420 : 320;
-                        setTimeout(() => {
-                            if (this.active && this.enemyHp <= 0 && this.vfx && this.vfx.enemy.dissolve === 0) {
-                                this.vfx.playDefeat(defeatedName);
-                            }
-                        }, delay);
+                    if (this.enemyHp <= 0) {
+                        this.enemyDefeatPending = true;
                     }
                 },
                 onEnd: () => {
                     if (this.enemyHp <= 0) {
-                        this.handleVictory();
+                        this.triggerDefeatSequence();
                     } else {
                         this.startEnemyTurn();
                     }
                 },
-                duration: 900
+                duration: isLethal ? 980 : 900
             });
         }
     }
@@ -462,8 +489,11 @@ class BattleSystem {
             const spell = e.spells[0];
             if (spell.isHeal) {
                 this.queueMessage(`${e.name}は ${spell.name}を となえた！`, {
-                    onStart: () => { audio.playMagic(); },
-                    duration: 800
+                    onStart: () => {
+                        audio.playMagic();
+                        if (this.vfx) this.vfx.playSpellCharge(spell.name, 'enemy');
+                    },
+                    duration: 560
                 });
                 this.queueMessage(`${e.name}の キズが かいふくした！`, {
                     onStart: () => {
@@ -472,13 +502,16 @@ class BattleSystem {
                         this.enemyHp = Math.min(this.enemyMaxHp, this.enemyHp + spell.power);
                     },
                     onEnd: () => { onComplete(); },
-                    duration: 900
+                    duration: 860
                 });
                 return;
             } else {
                 this.queueMessage(`${e.name}は ${spell.name}を となえた！`, {
-                    onStart: () => { audio.playMagic(); },
-                    duration: 800
+                    onStart: () => {
+                        audio.playMagic();
+                        if (this.vfx) this.vfx.playSpellCharge(spell.name, 'player');
+                    },
+                    duration: 580
                 });
                 damage = Math.max(5, Math.floor(spell.power - (shieldDef / 3) + (Math.random() * 6 - 3)));
                 actionKind = 'spell';
@@ -493,12 +526,25 @@ class BattleSystem {
         }
 
         if (attackMsg) {
-            this.queueMessage(attackMsg, { duration: 700 });
+            this.queueMessage(attackMsg, {
+                onStart: () => {
+                    audio.playEnemyWindup(isBreath);
+                    if (this.vfx) {
+                        this.vfx.playEnemyWindup(isBreath, actionKind === 'special' ? breathLabel : '');
+                    }
+                },
+                duration: isBreath ? 580 : 420
+            });
         }
 
         this.queueMessage(`ゆうしゃは ${damage}の ダメージをうけた！`, {
             onStart: () => {
                 audio.playPlayerHit();
+                if (actionKind === 'spell' && spellUsed) {
+                    audio.playSpellImpact('fire');
+                } else if (isBreath) {
+                    audio.playSpellImpact('fire');
+                }
                 if (this.vfx) {
                     if (actionKind === 'spell' && spellUsed) {
                         this.vfx.playSpell(spellUsed.name, 'player', damage);
@@ -507,9 +553,9 @@ class BattleSystem {
                         this.vfx.flashAlpha = 0.42;
                         this.vfx.flashColor = '255, 80, 35';
                     } else if (actionKind === 'special') {
-                        this.vfx.playEnemyLunge(damage, isBreath, breathLabel);
+                        this.vfx.playEnemyStrike(damage, isBreath);
                     } else {
-                        this.vfx.playEnemyLunge(damage, false, '');
+                        this.vfx.playEnemyStrike(damage, false);
                     }
                 }
                 p.hp = Math.max(0, p.hp - damage);
@@ -538,16 +584,37 @@ class BattleSystem {
                     onComplete();
                 }
             },
-            duration: 900
+            duration: 860
         });
+    }
+
+    // 撃破クライマックス演出（BGM停止＋一拍の静寂 → 消滅SE＆18スライス分解を最後まで見届ける → 勝利ファンファーレ）
+    triggerDefeatSequence() {
+        if (this.phase === 'DEFEAT_ANIM' || this.phase === 'VICTORY') return;
+        this.phase = 'DEFEAT_ANIM';
+        this.clearDefeatTimers();
+        audio.stopBGM();
+
+        const enemyName = this.enemy ? this.enemy.name : '';
+        const t1 = setTimeout(() => {
+            if (!this.active || this.phase !== 'DEFEAT_ANIM') return;
+            audio.playEnemyDefeat();
+            if (this.vfx) this.vfx.playDefeat(enemyName);
+        }, 220);
+
+        const t2 = setTimeout(() => {
+            if (!this.active || this.phase !== 'DEFEAT_ANIM') return;
+            this.enemyDefeatPending = false;
+            this.handleVictory();
+        }, 1200);
+
+        this.defeatTimers.push(t1, t2);
     }
 
     // 勝利処理 (ボスごとのストーリー進行フラグ)
     handleVictory() {
         this.phase = 'VICTORY';
-        if (this.vfx && this.vfx.enemy.dissolve === 0) {
-            this.vfx.playDefeat(this.enemy.name);
-        }
+        this.enemyDefeatPending = false;
         audio.playVictory();
         this.queueMessage(`${this.enemy.name}を たおした！`, { duration: 1000 });
         this.queueMessage(`${this.enemy.exp}ポイントの けいけんちを かくとく！`, { duration: 900 });
@@ -644,6 +711,8 @@ class BattleSystem {
 
     endBattle(won) {
         this.clearTimers();
+        this.clearDefeatTimers();
+        this.enemyDefeatPending = false;
         this.active = false;
         this.phase = 'START';
         this.currentMessage = '';

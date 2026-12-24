@@ -1,4 +1,4 @@
-// メインゲームコントローラー & ループ (v3.0.2)
+// メインゲームコントローラー & ループ (v3.0.3)
 
 class Game {
     constructor() {
@@ -6,7 +6,7 @@ class Game {
         this.ctx = this.canvas.getContext('2d');
         this.ctx.imageSmoothingEnabled = false;
 
-        this.version = 'Ver 3.0.2';
+        this.version = 'Ver 3.0.3';
         this.SAVE_SCHEMA_VERSION = 1; // 破壊的アップデート時の安全リセット用スキーマバージョン
         this.titleMenuIndex = 0;      // タイトルメニュー (0: ぼうけんをつづける, 1: さいしょからはじめる)
         this.openedChests = [];       // 開封済み宝箱 [{ mapId, x, y }]
@@ -1292,9 +1292,10 @@ class Game {
             this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
         }
 
-        // 1. モンスター描画（待機呼吸・突進・白飛び被弾・撃破分解消滅対応）
+        // 1. モンスター描画（待機呼吸・突進・白飛び被弾・トドメ硬直・撃破分解消滅対応）
         const showEnemy = b.enemy && (
             b.enemyHp > 0 ||
+            b.enemyDefeatPending ||
             (b.vfx && (b.vfx.isDissolving() || now < b.vfx.enemy.hitFlashUntil || now < b.vfx.enemy.shakeUntil))
         );
         if (showEnemy) {
@@ -1461,6 +1462,8 @@ function debugSetChapter(chapter) {
     // 戦闘中からのワープ時にも安全に戦闘状態を完全リセット
     if (g.battle) {
         g.battle.clearTimers();
+        if (typeof g.battle.clearDefeatTimers === 'function') g.battle.clearDefeatTimers();
+        g.battle.enemyDefeatPending = false;
         g.battle.active = false;
         g.battle.phase = 'START';
         g.battle.messageQueue = [];
