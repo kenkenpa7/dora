@@ -2319,10 +2319,18 @@ class GraphicsEngine {
         return null;
     }
 
-    drawMonster(ctx, enemyId, x, y, size = 160) {
+    drawMonster(ctx, enemyId, x, y, size = 160, opts = null) {
         const enemyData = (typeof ENEMIES !== 'undefined' && ENEMIES[enemyId]) ? ENEMIES[enemyId] : {};
         const baseSprite = enemyData.sprite || enemyId;
         const img = this.loadMonsterImage(baseSprite) || this.loadMonsterImage(enemyId);
+
+        const scaleX = (opts && opts.scaleX !== undefined) ? opts.scaleX : 1;
+        const scaleY = (opts && opts.scaleY !== undefined) ? opts.scaleY : 1;
+        const offsetX = (opts && opts.offsetX !== undefined) ? opts.offsetX : 0;
+        const offsetY = (opts && opts.offsetY !== undefined) ? opts.offsetY : 0;
+        const isWhite = !!(opts && opts.isWhite);
+        const dissolve = (opts && opts.dissolve !== undefined) ? opts.dissolve : 0;
+        const vfx = (opts && opts.vfx) ? opts.vfx : null;
         
         ctx.save();
         ctx.imageSmoothingEnabled = false;
@@ -2344,9 +2352,42 @@ class GraphicsEngine {
 
         if (img && img.complete && img.naturalWidth > 0) {
             const aspect = img.naturalHeight / img.naturalWidth;
-            const drawW = size;
-            const drawH = size * aspect;
-            ctx.drawImage(img, x, y, drawW, drawH);
+            const baseW = size;
+            const baseH = size * aspect;
+            const drawW = baseW * scaleX;
+            const drawH = baseH * scaleY;
+            // 足元中央を基準に伸縮（呼吸・被弾潰れ・突進が地面から自然に連動）
+            const drawX = Math.round(x + baseW / 2 + offsetX - drawW / 2);
+            const drawY = Math.round(y + baseH + offsetY - drawH);
+
+            if (dissolve > 0) {
+                const slices = 18;
+                const flashWhite = Math.floor(Date.now() / 55) % 2 === 0;
+                const whiteImg = vfx ? vfx.getWhiteSilhouette(img, baseSprite) : null;
+                const srcImg = (flashWhite && whiteImg) ? whiteImg : img;
+                if (srcImg === whiteImg) ctx.filter = 'none';
+                ctx.globalAlpha = Math.max(0, 1 - dissolve);
+                for (let i = 0; i < slices; i++) {
+                    const sy = (img.naturalHeight / slices) * i;
+                    const sh = img.naturalHeight / slices;
+                    const dy = drawY + (drawH / slices) * i - dissolve * 24;
+                    const dh = (drawH / slices) + 1;
+                    const dir = (i % 2 === 0) ? 1 : -1;
+                    const dx = drawX + dir * dissolve * dissolve * 48;
+                    ctx.drawImage(srcImg, 0, sy, img.naturalWidth, sh, dx, dy, drawW, dh);
+                }
+            } else if (isWhite && vfx) {
+                const whiteImg = vfx.getWhiteSilhouette(img, baseSprite);
+                if (whiteImg) {
+                    ctx.filter = 'none';
+                    ctx.drawImage(whiteImg, drawX, drawY, drawW, drawH);
+                } else {
+                    ctx.filter = 'brightness(3.5)';
+                    ctx.drawImage(img, drawX, drawY, drawW, drawH);
+                }
+            } else {
+                ctx.drawImage(img, drawX, drawY, drawW, drawH);
+            }
         } else {
             // パターンからのフォールバック描画
             const patKey = `mon_pat_${baseSprite}`;
@@ -2359,7 +2400,14 @@ class GraphicsEngine {
             if (this.cache[patKey]) {
                 const patCanvas = this.cache[patKey];
                 const aspect = patCanvas.height / patCanvas.width;
-                ctx.drawImage(patCanvas, x, y, size, size * aspect);
+                const baseW = size;
+                const baseH = size * aspect;
+                const drawW = baseW * scaleX;
+                const drawH = baseH * scaleY;
+                const drawX = Math.round(x + baseW / 2 + offsetX - drawW / 2);
+                const drawY = Math.round(y + baseH + offsetY - drawH);
+                if (dissolve > 0) ctx.globalAlpha = Math.max(0, 1 - dissolve);
+                ctx.drawImage(patCanvas, drawX, drawY, drawW, drawH);
             }
         }
         ctx.restore();
